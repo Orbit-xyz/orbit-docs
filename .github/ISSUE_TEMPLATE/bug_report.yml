@@ -1,0 +1,48 @@
+name: Bug Report
+description: Report broken pages, failing code examples, schema errors, or site bugs
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue with **Orbit Docs**! If this is a bug in the Soroban contract, backend API, or checkout widget itself, please file it on [Orbit-xyz/Orbit](https://github.com/Orbit-xyz/Orbit/issues).
+  - type: input
+    id: page_url
+    attributes:
+      label: Affected Page or Route
+      description: Path or URL where you found the bug (e.g., `/contracts/create-vault`, `/api/search`)
+      placeholder: /contracts/create-vault
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly (broken link, wrong parameter, TypeScript/build error, rendering issue, etc.)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: How can maintainers or contributors reproduce this?
+      placeholder: |
+        1. Go to '...'
+        2. Run '...'
+        3. Observe error '...'
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What should happen instead?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment (if applicable)
+      description: Browser, Node.js version, or Stellar CLI version
+      placeholder: |
+        - OS:
+        - Browser / Node version:
