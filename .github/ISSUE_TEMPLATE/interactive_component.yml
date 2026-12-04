@@ -1,0 +1,32 @@
+name: Interactive Component Request
+description: Propose an interactive tool, playground, or custom MDX component for developers
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Suggest interactive tooling (such as Soroban testnet inspectors, OpenAPI explorers, widget configurators, or custom MDX components) that makes Orbit Docs more actionable for builders.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Developer Use Case
+      description: What developer friction does this interactive component solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Component & Behavior
+      description: Describe the UI, inputs/outputs, Stellar Testnet or OpenAPI integration, and where it lives in the docs.
+    validations:
+      required: true
+  - type: textarea
+    id: technical_notes
+    attributes:
+      label: Technical Notes & Acceptance Criteria
+      description: Mention dependencies (e.g., `@stellar/stellar-sdk`, Fumadocs UI), edge cases, and verification requirements.
+      placeholder: |
+        - [ ] Implemented under `components/` and exposed in `components/mdx.tsx` (if used in MDX)
+        - [ ] Follows Orbit monochrome styling (`#000000`, `#FFFFFF`, `#2C2C2C`)
+        - [ ] Passes `npm run types:check` and `npm run build`

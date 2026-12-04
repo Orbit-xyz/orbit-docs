@@ -1,0 +1,42 @@
+name: Documentation Gap
+description: Request missing docs or flag sections out of sync with Orbit-xyz/Orbit
+title: "[Docs]: "
+labels: ["documentation"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Documentation Area
+      options:
+        - Get started / Quickstart / Testnet
+        - Core concepts
+        - Checkout & Widget
+        - Subscriptions & Billing
+        - Batch Payroll
+        - Soroban Smart Contract
+        - Merchant API & OpenAPI
+        - Contract SDK
+    validations:
+      required: true
+  - type: input
+    id: upstream_ref
+    attributes:
+      label: Upstream Reference in Orbit-xyz/Orbit
+      description: Link to the contract file, backend module, PR, or commit in Orbit-xyz/Orbit (if applicable)
+      placeholder: https://github.com/Orbit-xyz/Orbit/blob/main/...
+  - type: textarea
+    id: summary
+    attributes:
+      label: What is missing or outdated?
+      description: Explain what needs to be added, updated, or clarified.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: Specific pages, endpoints, contract entrypoints, or examples that should exist when done.
+      placeholder: |
+        - [ ] Update `public/openapi.yaml` (if API-related)
+        - [ ] Add/update MDX page(s) under `content/docs/...`
+        - [ ] Verify code snippets against Stellar Testnet
