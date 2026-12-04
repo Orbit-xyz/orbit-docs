@@ -35,6 +35,25 @@ The shared component map in `components/mdx.tsx` includes:
 
 Standard Fumadocs MDX components are also available. Prefer these shared components so pages remain visually consistent.
 
+## Writing style rules
+
+Follow these conventions across every page and code sample:
+
+- **Raw token integer units:** Express token amounts as integers in the token's smallest precision (USDC on Stellar uses 7 decimals, so `29 USDC` = `290000000`). Never pass floats to contract examples.
+- **Testnet target:** Code samples must run against Stellar Testnet contract `CAZBZBUWBSQYK2RZ6WHMXVDLIQHSU5WD7ANZYL6HLNSCRUOTNYCDYQNG` (`Test SDF Network ; September 2015`).
+- **Feature status labels:** Mark anything not yet live on the public contract or API as **preview** or **planned**.
+- **Protocol conventions:** Durations are in seconds using ledger time (`env.ledger().timestamp()`), addresses are Stellar strkeys (`G...` accounts, `C...` contracts), and confirmed ledger transactions are the sole source of truth for payment fulfillment.
+- **Frontmatter & brand:** Include `title` and `description` in every `.mdx` page's frontmatter and keep custom UI/diagrams consistent with Orbit's monochrome palette (`#000000`, `#FFFFFF`, `#2C2C2C`).
+
+## Keeping OpenAPI and contract docs in sync with `Orbit-xyz/Orbit`
+
+The protocol code lives in [Orbit-xyz/Orbit](https://github.com/Orbit-xyz/Orbit). When changes ship upstream:
+
+- **Soroban contract (`content/docs/contracts/`):** Check `contracts/soroban/src/lib.rs`, `apps/backend/abi/orbit_soroban.abi.json`, and `packages/contract-sdk/` in `Orbit-xyz/Orbit` (where `npm run inspect-contract` and `npm run generate:contract-sdk` inspect/regenerate the ABI and typed client). Update affected reference pages, `errors.mdx`, `events.mdx`, and `meta.json`.
+- **Merchant API (`public/openapi.yaml` & `content/docs/api-reference/`):** Check `apps/backend/index.js` and the route modules under `apps/backend/`. Update `public/openapi.yaml` first so request/response schemas and errors stay accurate, then update the matching `.mdx` pages and `meta.json`.
+- **Widget, SDK & roadmap:** Keep `content/docs/checkout/` aligned with `packages/checkout-widget/` and `apps/frontend/`, document `@orbit/contract-sdk` changes, and move shipped items out of `Next` in `content/docs/roadmap.mdx`.
+- Link the upstream `Orbit-xyz/Orbit` PR or commit hash in your sync PR description.
+
 ## Checks before opening a pull request
 
 Run both checks from the repository root:
