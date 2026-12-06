@@ -20,14 +20,18 @@ node index.js            # http://localhost:3001
 |---|---|---|
 | `SUPABASE_URL` | None | Supabase project URL (schema in `apps/backend/schema.sql`) |
 | `SUPABASE_SERVICE_ROLE_KEY` | None | Supabase service-role key |
-| `ORBIT_CONTRACT_ID` | None | Contract to invoke; required for `/trigger-pull` |
+| `ORBIT_CONTRACT_ID` | None | Contract to invoke; required for `/trigger-pull` and `/submit-pull` |
 | `SOROBAN_RPC_URL` | `https://soroban-testnet.stellar.org` | Soroban RPC endpoint |
 | `STELLAR_NETWORK_PASSPHRASE` | `Test SDF Network ; September 2015` (`Networks.TESTNET`) | Network the transactions are signed for |
 | `PORT` | `3001` | Port the Express server listens on |
-| `TX_POLL_TIMEOUT_MS` | `30000` | Transaction confirmation polling window in milliseconds for `/trigger-pull` |
+| `TX_POLL_TIMEOUT_MS` | `30000` | Transaction confirmation polling window in milliseconds for `/submit-pull` |
 | `TX_POLL_INTERVAL_MS` | `1000` | Delay in milliseconds between transaction confirmation polls |
+| `REQUIRE_REQUEST_SIGNATURES` | `false` | Reject unsigned requests on signed routes. See [request signing](/api-reference/authentication#request-signing) |
+| `RATE_LIMIT_WINDOW_MS` | `60000` | Rate limit window |
+| `IP_RATE_LIMIT_MAX` | `300` | Requests per IP per window |
+| `API_KEY_FREE_TIER_LIMIT`, `API_KEY_PRO_TIER_LIMIT` | `60`, `600` | Requests per API key per window, by tier |
 
-See [transaction confirmation](/api-reference/trigger-pull#transaction-confirmation) for polling outcomes and the timeout response.
+See [transaction confirmation](/api-reference/submit-pull#transaction-confirmation) for polling outcomes and the timeout response.
 
 ## Conventions
 
@@ -39,19 +43,23 @@ See [transaction confirmation](/api-reference/trigger-pull#transaction-confirmat
 
 ## Authentication
 
-<Warning>
-  The MVP API has no API keys yet. Run it on a private network or behind your own auth proxy. Scoped secret keys are on the [roadmap](/roadmap).
-</Warning>
+Merchant routes need an API key, sent as `Authorization: Bearer orb_test_...`. Checkout routes are public. See [Authentication](/api-reference/authentication) for keys, rate limits, request signing and idempotency.
 
 ## Endpoints
 
-| Method | Path | Purpose |
-|---|---|---|
-| `POST` | [`/plans`](/api-reference/create-plan) | Create a plan |
-| `GET` | [`/plans/{id}`](/api-reference/get-plan) | Retrieve a plan for checkout |
-| `POST` | [`/subscriptions`](/api-reference/create-subscription) | Record a subscription after the on-chain handshake |
-| `GET` | [`/subscribers`](/api-reference/list-subscribers) | List a merchant's subscribers |
-| `POST` | [`/trigger-pull`](/api-reference/trigger-pull) | Sign and submit `pull_funds` |
+These are the core endpoints documented so far. The Merchant API has many more (webhooks, relay, invoices, coupons, payment links and others), and their reference pages are being added.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `POST` | [`/plans`](/api-reference/create-plan) | API key | Create a plan |
+| `GET` | [`/plans/{id}`](/api-reference/get-plan) | Public | Retrieve a plan for checkout |
+| `POST` | [`/subscriptions`](/api-reference/create-subscription) | Public | Record a subscription after the on-chain handshake |
+| `GET` | [`/subscribers`](/api-reference/list-subscribers) | API key | List a merchant's subscribers |
+| `POST` | [`/trigger-pull`](/api-reference/trigger-pull) | API key | Prepare an unsigned `pull_funds` transaction |
+| `POST` | [`/submit-pull`](/api-reference/submit-pull) | API key | Submit the merchant-signed pull and record the outcome |
+| `POST` | [`/api-keys`](/api-reference/api-keys#create-a-key) | API key | Create an API key |
+| `GET` | [`/api-keys`](/api-reference/api-keys#list-keys) | API key | List API keys |
+| `DELETE` | [`/api-keys/{id}`](/api-reference/api-keys#revoke-a-key) | API key | Revoke an API key |
 
 ## Try it
 

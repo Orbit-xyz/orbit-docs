@@ -4,8 +4,9 @@ info:
   version: 0.1.0
   description: >
     Off-chain companion to the Orbit Soroban contract. Stores plans and
-    subscriptions in Supabase and submits merchant-signed `pull_funds`
-    transactions to Stellar Testnet.
+    subscriptions in Supabase, prepares unsigned `pull_funds` transactions
+    and submits them once the merchant has signed them in their wallet.
+    Merchant routes need an API key sent as `Authorization: Bearer orb_...`.
 servers:
   - url: http://localhost:3001
     description: Self-hosted (apps/backend)
@@ -13,23 +14,43 @@ tags:
   - name: Plans
   - name: Subscriptions
   - name: Billing
+  - name: API keys
 paths:
   /plans:
     post:
       tags: [Plans]
       summary: Create a plan
-      description: Creates a recurring plan owned by a merchant.
+      description: >
+        Creates a recurring plan for the API key's merchant. USDC plans need
+        `usdc_amount`; USD and EUR plans need `price_amount` instead.
+      security:
+        - apiKey: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
+            example:
+              name: Pro Monthly
+              usdc_amount: 290000000
+              interval_seconds: 2592000
             schema:
               type: object
-              required: [merchant_id, name, usdc_amount, interval_seconds]
+              required: [name, interval_seconds]
               properties:
                 merchant_id:
                   type: string
                   format: uuid
+                  description: Optional. Must match the API key's merchant if sent.
+                currency:
+                  type: string
+                  enum: [USDC, USD, EUR]
+                  default: USDC
+                price_amount:
+                  type: number
+                  exclusiveMinimum: 0
+                  description: Required for USD and EUR plans. Price in that currency.
                 name:
                   type: string
                   minLength: 1
@@ -60,6 +81,12 @@ paths:
                     $ref: '#/components/schemas/Plan'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/MerchantMismatch'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/ServerError'
   /plans/{id}:
@@ -113,6 +140,9 @@ paths:
         required: true
         content:
           application/json:
+            example:
+              plan_id: 7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20
+              customer_wallet_address: GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5
             schema:
               type: object
               required: [plan_id, customer_wallet_address]
@@ -124,6 +154,12 @@ paths:
                   type: string
                   pattern: '^G[A-Z2-7]{55}$'
                   description: Subscriber's Stellar account (G...). Must be a valid Ed25519 public key.
+                coupon_code:
+                  type: string
+                  description: Optional promo code validated at checkout.
+                metadata:
+                  type: object
+                  description: Optional key-value data stored with the subscription.
       responses:
         '201':
           description: Subscription created
@@ -141,17 +177,28 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/PlanNotFound'
+        '409':
+          description: This wallet is already subscribed to this plan, or the coupon's redemption limit is reached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: This wallet is already subscribed to this plan
         '500':
           $ref: '#/components/responses/ServerError'
   /subscribers:
     get:
       tags: [Subscriptions]
       summary: List subscribers
-      description: Lists subscriptions across every plan owned by a merchant.
+      description: Lists subscriptions across every plan owned by the API key's merchant.
+      security:
+        - apiKey: []
       parameters:
         - name: merchant_id
           in: query
-          required: true
+          required: false
+          description: Optional. Must match the API key's merchant if sent.
           schema:
             type: string
             format: uuid
@@ -181,35 +228,119 @@ paths:
                                   type: integer
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/MerchantMismatch'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/ServerError'
   /trigger-pull:
     post:
       tags: [Billing]
-      summary: Pull a billing cycle
+      summary: Prepare a pull
       description: >
-        Builds a `pull_funds(user, merchant)` invocation, simulates it with
-        `prepareTransaction`, signs it with the merchant key, and submits it to
-        Soroban Testnet. Once the transaction is confirmed, `next_billing_date`
-        is set to the pull time plus the plan's `interval_seconds`.
-        TESTNET ONLY: the merchant secret travels in the request body.
+        Builds and simulates `pull_funds(user, merchant)` for a subscription
+        owned by the API key's merchant and returns the unsigned transaction.
+        The merchant signs it in their wallet and sends it to `/submit-pull`.
+        Nothing is submitted at this step.
+      security:
+        - apiKey: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
+            example:
+              subscription_id: b2a9e4c1-3d5f-4a7b-8c9d-0e1f2a3b4c5d
             schema:
               type: object
-              required: [subscription_id, merchant_secret]
+              additionalProperties: false
+              required: [subscription_id]
               properties:
                 subscription_id:
                   type: string
                   format: uuid
-                merchant_secret:
+      responses:
+        '200':
+          description: Unsigned, simulated transaction
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transaction_xdr:
+                    type: string
+                  network_passphrase:
+                    type: string
+                    example: Test SDF Network ; September 2015
+                  merchant_address:
+                    type: string
+                  subscription_id:
+                    type: string
+                    format: uuid
+                  usdc_amount:
+                    type: integer
+                    description: Raw USDC units this cycle settles.
+                    example: 290000000
+                  currency:
+                    type: string
+                    example: USDC
+                  rate:
+                    type: [number, 'null']
+                    description: Fiat plans only. Null for USDC plans.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '409':
+          $ref: '#/components/responses/BillingConflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: No exchange rate is available for a fiat plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /submit-pull:
+    post:
+      tags: [Billing]
+      summary: Submit a pull
+      description: >
+        Verifies that `signed_xdr` is this subscription's `pull_funds` call,
+        sourced from and signed by the plan owner's wallet, submits it and waits
+        for confirmation. On success `next_billing_date` is set to the pull time
+        plus the plan's `interval_seconds`.
+      security:
+        - apiKey: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              subscription_id: b2a9e4c1-3d5f-4a7b-8c9d-0e1f2a3b4c5d
+              signed_xdr: AAAAAgAAAAB...
+            schema:
+              type: object
+              additionalProperties: false
+              required: [subscription_id, signed_xdr]
+              properties:
+                subscription_id:
+                  type: string
+                  format: uuid
+                signed_xdr:
                   type: string
                   minLength: 1
-                  description: >
-                    Merchant's Stellar secret seed (S...). Must be a valid
-                    Stellar secret key and match the plan owner's wallet.
+                  description: The merchant-signed transaction envelope (base64 XDR).
       responses:
         '200':
           description: Transaction confirmed on-chain
@@ -238,43 +369,27 @@ paths:
                   txHash:
                     type: string
         '400':
-          description: >
-            Request failed validation, or `merchant_secret` is not a valid
-            Stellar secret key.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              examples:
-                validation:
-                  summary: Field failed validation
-                  value:
-                    error: 'Invalid input on subscription_id: subscription_id must be a valid UUID'
-                invalidSecret:
-                  summary: Secret is not a Stellar secret key
-                  value:
-                    error: 'Invalid merchant_secret: not a valid Stellar secret key'
-        '401':
-          description: Secret does not match the plan owner's wallet
+          description: Validation failed, the envelope is invalid, or it is not this subscription's pull
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
-                error: Merchant secret does not match the plan owner's address
-        '404':
-          description: Subscription not found, or the plan's merchant no longer exists
+                error: Signed transaction does not match this subscription's pull
+        '401':
+          description: Missing or invalid API key, or the transaction is not sourced from or signed by the plan owner
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              examples:
-                subscription:
-                  value:
-                    error: Subscription not found
-                merchant:
-                  value:
-                    error: Merchant not found
+              example:
+                error: A valid merchant wallet signature is required
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '409':
+          $ref: '#/components/responses/BillingConflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/ServerError'
         '502':
@@ -289,8 +404,160 @@ paths:
                     example: Transaction failed on-chain
                   txHash:
                     type: string
+  /api-keys:
+    post:
+      tags: [API keys]
+      summary: Create an API key
+      description: >
+        Creates a key for the authenticated merchant. The secret is returned
+        once. Only a live key can create a live key.
+      security:
+        - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              name: Billing worker
+              environment: test
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, environment]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  example: Billing worker
+                environment:
+                  type: string
+                  enum: [test, live]
+      responses:
+        '201':
+          description: Key created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  api_key:
+                    $ref: '#/components/schemas/ApiKey'
+                  secret:
+                    type: string
+                    description: The full key. Shown only once.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: A test key tried to create a live key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Live API keys can only be created with a live API key
+    get:
+      tags: [API keys]
+      summary: List API keys
+      description: Lists the merchant's keys, newest first, including revoked ones. Secrets are never returned.
+      security:
+        - apiKey: []
+      responses:
+        '200':
+          description: Key list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  api_keys:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApiKey'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api-keys/{id}:
+    delete:
+      tags: [API keys]
+      summary: Revoke an API key
+      security:
+        - apiKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Key revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: API key revoked
+                  api_key:
+                    $ref: '#/components/schemas/ApiKey'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: No such key for this merchant, or it is already revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: API key not found or already revoked
 components:
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: An Orbit API key, `orb_test_...` or `orb_live_...`.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Retry safely. The same key and body run at most once within 24 hours.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
   schemas:
+    ApiKey:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        key_prefix:
+          type: string
+          example: orb_test_71c2
+        environment:
+          type: string
+          enum: [test, live]
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: [string, 'null']
+          format: date-time
+        revoked_at:
+          type: [string, 'null']
+          format: date-time
     Plan:
       type: object
       properties:
@@ -302,6 +569,11 @@ components:
           format: uuid
         name:
           type: string
+        currency:
+          type: string
+          enum: [USDC, USD, EUR]
+        price_amount:
+          type: [number, 'null']
         usdc_amount:
           type: integer
         interval_seconds:
@@ -335,6 +607,64 @@ components:
         error:
           type: string
   responses:
+    Unauthorized:
+      description: Missing, malformed or revoked API key, or a bad request signature
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: 'Missing API key: send Authorization: Bearer orb_...'
+    MerchantMismatch:
+      description: The `merchant_id` sent does not match the API key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: merchant_id does not match the authenticated API key
+    RateLimited:
+      description: Rate limit exceeded. Retry after the `Retry-After` header.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+              code:
+                type: string
+                example: rate_limit_exceeded
+              limit:
+                type: integer
+              remaining:
+                type: integer
+              retry_after:
+                type: integer
+              reset_at:
+                type: string
+                format: date-time
+              tier:
+                type: string
+                enum: [free, pro]
+    SubscriptionNotFound:
+      description: No subscription with this id for the API key's merchant
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Subscription not found
+    BillingConflict:
+      description: >
+        Another billing operation for this subscription is in progress, or the
+        subscription has promo terms that are not verified on-chain.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: A billing operation for this subscription is already in progress
     BadRequest:
       description: >
         Request failed validation. The message names the first field that

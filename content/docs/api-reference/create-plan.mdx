@@ -5,36 +5,57 @@ description: "POST /plans creates a recurring plan owned by a merchant."
 
 <Endpoint method="POST" path="/plans" />
 
-## Body
+Requires an [API key](/api-reference/authentication). The plan is created for the key's merchant. Accepts an optional [request signature](/api-reference/authentication#request-signing) and [`Idempotency-Key`](/api-reference/authentication#idempotency).
 
-<ParamField body="merchant_id" type="uuid" required>
-  Merchant that owns the plan. Must be a valid UUID.
-</ParamField>
+## Body
 
 <ParamField body="name" type="string" required>
   Shown at checkout, for example `Pro Monthly`. Cannot be empty or only spaces.
 </ParamField>
 
-<ParamField body="usdc_amount" type="integer" required>
-  Raw token units (7 decimals). `290000000` = 29 USDC. Must be greater than 0.
+<ParamField body="currency" type="string" default="USDC">
+  `USDC`, `USD` or `EUR`. Decides whether you send `usdc_amount` or `price_amount`.
+</ParamField>
+
+<ParamField body="usdc_amount" type="integer">
+  Required for `USDC` plans. Raw token units (7 decimals). `290000000` = 29 USDC. Must be greater than 0.
+</ParamField>
+
+<ParamField body="price_amount" type="number">
+  Required for `USD` and `EUR` plans. The price in that currency, for example `29.99`. Must be greater than 0. Each pull is converted to USDC at the live rate.
 </ParamField>
 
 <ParamField body="interval_seconds" type="integer" required>
   Minimum gap between pulls. `2592000` = 30 days. Must be a whole number greater than 0.
 </ParamField>
 
+<ParamField body="merchant_id" type="uuid">
+  Optional. The key already identifies the merchant. If you send it and it is a different merchant, the request fails with `403`.
+</ParamField>
+
 ## Request
 
 ```bash
 curl -X POST http://localhost:3001/plans \
+  -H "Authorization: Bearer orb_test_..." \
   -H "Content-Type: application/json" \
   -d '{
-    "merchant_id": "3f0c6a1e-5b7d-4e2a-9c8f-1d2e3f4a5b6c",
     "name": "Pro Monthly",
     "usdc_amount": 290000000,
     "interval_seconds": 2592000
   }'
 ```
+
+A fiat-priced plan:
+
+```bash
+curl -X POST http://localhost:3001/plans \
+  -H "Authorization: Bearer orb_test_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Team (EUR)", "currency": "EUR", "price_amount": 49, "interval_seconds": 2592000 }'
+```
+
+For a fiat plan, `usdc_amount` in the response is a cached USDC estimate for dashboards, or `0` if no rate is cached yet. The amount actually charged is recalculated at every pull.
 
 ## Response `201`
 
@@ -45,16 +66,25 @@ curl -X POST http://localhost:3001/plans \
     "id": "7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20",
     "merchant_id": "3f0c6a1e-5b7d-4e2a-9c8f-1d2e3f4a5b6c",
     "name": "Pro Monthly",
+    "currency": "USDC",
     "usdc_amount": 290000000,
+    "price_amount": null,
     "interval_seconds": 2592000,
     "created_at": "2026-09-25T10:00:00Z"
   }
 }
 ```
 
+The `plan` object is the full stored row, so it can include more columns, such as usage fields, depending on your schema version.
+
 ## Errors
 
 | Status | When |
 |---|---|
 | `400` | A field is missing or breaks one of the rules above. See [validation errors](/api-reference/errors#validation-errors) |
-| `500` | Database error, for example a `merchant_id` that does not exist |
+| `401` | Missing or invalid API key, or a bad request signature |
+| `403` | `merchant_id` does not match the API key |
+| `404` | The key's merchant no longer exists |
+| `429` | [Rate limit](/api-reference/authentication#rate-limits) exceeded |
+| `500` | Database error |
+| `503` | The primary database is unavailable, so writes are suspended |

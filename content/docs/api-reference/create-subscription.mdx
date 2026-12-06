@@ -46,4 +46,5 @@ curl -X POST http://localhost:3001/subscriptions \
 |---|---|
 | `400` | `plan_id` is not a valid UUID, or `customer_wallet_address` is not a valid Stellar public key |
 | `404` | No plan has this `plan_id` |
-| `500` | Database error, including a wallet that is already subscribed to this plan |
+| `409` | This wallet is already subscribed to this plan |
+| `500` | Database error |

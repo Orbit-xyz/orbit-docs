@@ -82,6 +82,12 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
   }
 
   const targetUrl = buildTargetUrl();
+
+  // Header parameters (for example Idempotency-Key) that the user filled in.
+  const headerParams = active.parameters
+    .filter((p) => p.in === 'header')
+    .map((p) => [p.name, (paramValues[`${active.id}:${p.name}`] ?? p.example ?? '').trim()] as const)
+    .filter(([, value]) => value !== '');
   const hasBody = ['POST', 'PUT', 'PATCH'].includes(active.method) && Boolean(activeBody.trim());
 
   const curlSnippet = [
@@ -90,6 +96,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
       ? `  -H "Authorization: Bearer ${apiKey || 'orb_test_your_api_key'}"`
       : null,
     hasBody ? '  -H "Content-Type: application/json"' : null,
+    ...headerParams.map(([name, value]) => `  -H "${name}: ${value}"`),
     hasBody ? `  -d '${activeBody.replace(/'/g, "'\\''")}'` : null,
   ]
     .filter(Boolean)
@@ -103,6 +110,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
       ? `    Authorization: \`Bearer \${process.env.ORBIT_API_KEY}\`,`
       : null,
     hasBody ? `    "Content-Type": "application/json",` : null,
+    ...headerParams.map(([name, value]) => `    ${JSON.stringify(name)}: ${JSON.stringify(value)},`),
     `  },`,
     hasBody ? `  body: JSON.stringify(${activeBody}),` : null,
     `});`,
@@ -120,6 +128,9 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
       }
       if (hasBody) {
         headers['Content-Type'] = 'application/json';
+      }
+      for (const [name, value] of headerParams) {
+        headers[name] = value;
       }
 
       const res = await fetch(targetUrl, {
@@ -144,7 +155,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
   }
 
   return (
-    <div className="not-prose my-6 rounded-xl border bg-fd-card text-sm">
+    <div className="not-prose my-6 overflow-hidden rounded-xl border bg-fd-card text-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -189,7 +200,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
         </div>
       </div>
 
-      <div className="grid md:grid-cols-[260px_1fr]">
+      <div className="grid md:grid-cols-[260px_minmax(0,1fr)]">
         <div className="max-h-[540px] overflow-y-auto border-b p-2 md:border-r md:border-b-0">
           {filteredEndpoints.map((ep) => {
             const selected = ep.id === active.id;
@@ -220,7 +231,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
           })}
         </div>
 
-        <div className="space-y-4 p-5">
+        <div className="min-w-0 space-y-4 p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -264,7 +275,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
               {active.parameters.map((param) => (
                 <div
                   key={`${active.id}:${param.name}`}
-                  className="grid items-center gap-2 sm:grid-cols-[150px_1fr]"
+                  className="grid items-center gap-2 sm:grid-cols-[150px_minmax(0,1fr)]"
                 >
                   <div className="font-mono text-xs">
                     <span className="text-fd-foreground">{param.name}</span>{' '}
@@ -281,7 +292,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
                       }))
                     }
                     placeholder={param.description ?? param.schemaType}
-                    className="rounded border bg-fd-card px-2.5 py-1 font-mono text-xs text-fd-foreground"
+                    className="w-full min-w-0 rounded border bg-fd-card px-2.5 py-1 font-mono text-xs text-fd-foreground"
                   />
                 </div>
               ))}
@@ -343,7 +354,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
               <div className="mb-1 text-xs font-semibold text-fd-foreground">
                 {responseState.error ? 'Request Error' : `Live Response (${responseState.status})`}
               </div>
-              <pre className="max-h-56 overflow-auto font-mono text-xs text-fd-foreground">
+              <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-fd-foreground">
                 {responseState.error ?? responseState.body}
               </pre>
             </div>

@@ -17,17 +17,20 @@ A billing cycle is one successful `pull_funds`. Only the merchant can sign it, b
   </Tab>
 
   <Tab title="Merchant API">
-    `POST /trigger-pull` builds, simulates, signs and submits `pull_funds`. Once the transaction is confirmed, it sets `next_billing_date` to the pull time plus the plan's `interval_seconds`.
+    Billing a cycle takes two calls, so the merchant's secret key never leaves their wallet. [`POST /trigger-pull`](/api-reference/trigger-pull) returns an unsigned `pull_funds` transaction, the merchant signs it, and [`POST /submit-pull`](/api-reference/submit-pull) submits it. Once the transaction is confirmed, the API sets `next_billing_date` to the pull time plus the plan's `interval_seconds`.
 
     ```bash
     curl -X POST http://localhost:3001/trigger-pull \
+      -H "Authorization: Bearer orb_test_..." \
       -H "Content-Type: application/json" \
-      -d '{ "subscription_id": "b2a9...", "merchant_secret": "S..." }'
-    ```
+      -d '{ "subscription_id": "b2a9..." }'
 
-    <Warning>
-      This endpoint takes the merchant's secret key in the request body. Use it only on testnet, on a server you control.
-    </Warning>
+    # sign transaction_xdr in the merchant wallet, then:
+    curl -X POST http://localhost:3001/submit-pull \
+      -H "Authorization: Bearer orb_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{ "subscription_id": "b2a9...", "signed_xdr": "AAAA..." }'
+    ```
   </Tab>
 
   <Tab title="Keeper script">

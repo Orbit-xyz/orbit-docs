@@ -1,0 +1,114 @@
+---
+title: "API keys"
+description: "Create, list and revoke a merchant's API keys."
+---
+
+All three routes need an existing key. See [Authentication](/api-reference/authentication) for how to get the first one.
+
+## Create a key
+
+<Endpoint method="POST" path="/api-keys" />
+
+<ParamField body="name" type="string" required>
+  A label for the key, for example `Billing worker`. 1 to 255 characters.
+</ParamField>
+
+<ParamField body="environment" type="string" required>
+  `test` or `live`. Only a `live` key can create a `live` key.
+</ParamField>
+
+```bash
+curl -X POST http://localhost:3001/api-keys \
+  -H "Authorization: Bearer orb_test_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Billing worker", "environment": "test" }'
+```
+
+### Response `201`
+
+```json
+{
+  "message": "API key created. Store the secret now; it will not be shown again.",
+  "api_key": {
+    "id": "5d0b8e5e-2f7a-4c1d-9a3e-6b4f2c1d0e9a",
+    "name": "Billing worker",
+    "key_prefix": "orb_test_71c2",
+    "environment": "test",
+    "organization_member_wallet": null,
+    "created_at": "2026-12-07T10:00:00Z",
+    "last_used_at": null,
+    "revoked_at": null
+  },
+  "secret": "orb_test_71c2..."
+}
+```
+
+`secret` is returned only here, with `Cache-Control: no-store`. This route does not accept an `Idempotency-Key`, because storing the response would store the secret.
+
+### Errors
+
+| Status | When |
+|---|---|
+| `400` | `name` is empty or too long, `environment` is not `test` or `live`, or the body has extra fields |
+| `401` | See [authentication errors](/api-reference/authentication#authentication-errors) |
+| `403` | A `test` key tried to create a `live` key |
+
+## List keys
+
+<Endpoint method="GET" path="/api-keys" />
+
+Returns every key for the authenticated merchant, newest first, including revoked ones. Secrets are never returned.
+
+```bash
+curl http://localhost:3001/api-keys \
+  -H "Authorization: Bearer orb_test_..."
+```
+
+```json
+{
+  "api_keys": [
+    {
+      "id": "5d0b8e5e-2f7a-4c1d-9a3e-6b4f2c1d0e9a",
+      "name": "Billing worker",
+      "key_prefix": "orb_test_71c2",
+      "environment": "test",
+      "created_at": "2026-12-07T10:00:00Z",
+      "last_used_at": "2026-12-07T10:05:00Z",
+      "revoked_at": null
+    }
+  ]
+}
+```
+
+`last_used_at` is updated at most once a minute per key, so it can lag slightly behind real use.
+
+## Revoke a key
+
+<Endpoint method="DELETE" path="/api-keys/{id}" />
+
+<ParamField path="id" type="uuid" required>
+  The key's `id` from the list.
+</ParamField>
+
+```bash
+curl -X DELETE http://localhost:3001/api-keys/5d0b8e5e-2f7a-4c1d-9a3e-6b4f2c1d0e9a \
+  -H "Authorization: Bearer orb_test_..."
+```
+
+```json
+{
+  "message": "API key revoked",
+  "api_key": { "id": "5d0b8e5e-...", "revoked_at": "2026-12-07T11:00:00Z" }
+}
+```
+
+Revocation takes effect on the next request. You can revoke the key you are calling with, so create a replacement first.
+
+### Errors
+
+| Status | When |
+|---|---|
+| `400` | `id` is not a valid UUID |
+| `404` | No key with this `id` for your merchant, or it is already revoked |
+
+Creating and revoking keys are written to the merchant's audit log.
