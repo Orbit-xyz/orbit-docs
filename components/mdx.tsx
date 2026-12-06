@@ -7,6 +7,7 @@ import { Step as FdStep, Steps } from 'fumadocs-ui/components/steps';
 import { Tab as FdTab, Tabs as FdTabs } from 'fumadocs-ui/components/tabs';
 import { Children, isValidElement, type ReactNode } from 'react';
 import { Mermaid } from '@/components/mermaid';
+import { OpenApiPlayground } from '@/components/openapi-playground';
 
 // Mintlify-style primitives mapped onto Fumadocs, so content stays portable.
 
@@ -115,6 +116,7 @@ export function getMDXComponents(components?: MDXComponents) {
     ParamField,
     Endpoint,
     Mermaid,
+    OpenApiPlayground,
     ...components,
   } satisfies MDXComponents;
 }
