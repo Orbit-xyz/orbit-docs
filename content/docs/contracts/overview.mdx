@@ -1,6 +1,6 @@
 ---
 title: "OrbitContract"
-description: "A no_std Soroban contract with four entrypoints, persistent vault storage and no admin."
+description: "A no_std Soroban contract for recurring billing, payroll and escrow: 147 entrypoints, persistent vault storage and a two-step protocol admin."
 ---
 
 | | |
@@ -9,10 +9,18 @@ description: "A no_std Soroban contract with four entrypoints, persistent vault 
 | SDK | `soroban-sdk 27.0.6` |
 | Target | `wasm32v1-none` |
 | Testnet ID | [`CAZBZBUWBSQYK2RZ6WHMXVDLIQHSU5WD7ANZYL6HLNSCRUOTNYCDYQNG`](https://stellar.expert/explorer/testnet/contract/CAZBZBUWBSQYK2RZ6WHMXVDLIQHSU5WD7ANZYL6HLNSCRUOTNYCDYQNG) |
-| Admin | None |
-| Events | `vault_created`, `funds_pulled`, `batch_disbursed`, `vault_cancelled`. See [Events](/contracts/events) |
+| Entrypoints | 147 on `main`, grouped [below](#all-entrypoints) |
+| Admin | One protocol admin. See [Protocol admin](#protocol-admin) |
+| Errors | Typed codes `300` to `320` plus string panics. See [Errors](/contracts/errors) |
+| Events | `vault_created`, `funds_pulled`, `batch_disbursed`, `vault_cancelled` and many feature events. See [Events](/contracts/events) |
 
-## Entrypoints
+<Warning>
+  **The testnet deployment is behind `main`.** `CAZBZBUW...CDYQNG` was deployed before most of these features and exposes only `create_vault`, `pull_funds` and `batch_disburse` (checked with `stellar contract info interface` on 6 December 2026). Everything else on this page is in the source on `main` and goes live on testnet at the next redeploy. Deploy your own build with `scripts/deploy.sh` to try it today.
+</Warning>
+
+## Core entrypoints
+
+These have their own reference pages.
 
 <Columns cols={2}>
   <Card title="create_vault" icon="lock" href="/contracts/create-vault">
@@ -32,7 +40,138 @@ description: "A no_std Soroban contract with four entrypoints, persistent vault 
   </Card>
 </Columns>
 
+## All entrypoints
+
+Every public function in the `#[contractimpl]` block on `main`, grouped by feature. Read the doc comment above each function in `lib.rs` for its exact arguments and checks.
+
+<AccordionGroup>
+  <Accordion title="Vault lifecycle (28)">
+    Create a vault with optional grace period, spending limits, setup fee or free trial, then read, update, pause, cancel, renew and prune it.
+
+    `create_vault`, `create_vault_with_grace_period`, `create_vault_with_limits`, `configure_vault_limits`, `create_vault_with_setup_fee`, `create_vault_with_trial`, `create_vault_trial_setup_fee`, `create_vault_from_plan`, `get_vault`, `get_vaults_batch`, `get_merchant_vaults_batch`, `update_vault_terms`, `update_vault`, `pause_vault`, `resume_vault`, `batch_pause_vaults`, `batch_unpause_vaults`, `cancel_vault`, `merchant_cancel_vault`, `configure_cancellation_terms`, `prune_vault`, `bump_vault_ttl`, `batch_renew_vaults`, `refund_subscriber`, `record_failed_pull`, `mark_subscription_default`, `configure_vault_rate_limit`, `get_vault_rate_limit`
+  </Accordion>
+
+  <Accordion title="Pulls and revenue splits (5)">
+    Collect one cycle or up to 50 subscribers per call, and split each pull between up to 10 recipients by basis points.
+
+    `pull_funds`, `batch_pull_funds`, `set_revenue_splits`, `clear_revenue_splits`, `get_revenue_splits`
+  </Accordion>
+
+  <Accordion title="Plans (3)">
+    Register a plan on-chain so subscribers can open a vault from it with `create_vault_from_plan`.
+
+    `register_plan`, `deactivate_plan`, `get_plan`
+  </Accordion>
+
+  <Accordion title="Subscriber status and loyalty (10)">
+    Subscriber badges and tiers, an active-subscriber bitmap, per-vault loyalty discounts after completed cycles, and loyalty token staking.
+
+    `get_subscriber_badge`, `is_subscriber_active`, `set_subscriber_tier`, `get_subscriber_bitmap_chunk`, `configure_vault_loyalty_schedule`, `configure_loyalty_tiers`, `get_loyalty_tiers`, `stake_loyalty_tokens`, `unstake_loyalty_tokens`, `get_loyalty_stake`
+  </Accordion>
+
+  <Accordion title="Vault recovery (5)">
+    Move a vault to a recovery address after a 14-day challenge period.
+
+    `create_vault_with_recovery`, `get_vault_recovery`, `initiate_vault_recovery`, `cancel_recovery`, `execute_vault_recovery`
+  </Accordion>
+
+  <Accordion title="Signed and delegated creation (5)">
+    A subscriber signs the vault terms and a relayer submits them, so the subscriber does not pay network fees. Nonces stop replays.
+
+    `get_user_nonce`, `create_vault_with_signature`, `cancel_vault_with_signature`, `create_vault_delegated`, `batch_create_vaults_delegated`
+  </Accordion>
+
+  <Accordion title="Gas sponsorship (5)">
+    A merchant funds a subsidy pool that pays for sponsored vault creation.
+
+    `configure_gas_subsidy`, `deposit_gas_subsidy`, `withdraw_gas_subsidy`, `create_sponsored_vault`, `get_gas_subsidy_pool`
+  </Accordion>
+
+  <Accordion title="Metered and elastic vaults (5)">
+    Usage-based billing up to a limit, with an optional elastic allowance of up to 20% above the baseline.
+
+    `create_metered_vault`, `create_elastic_metered_vault`, `get_metered_elasticity`, `get_metered_vault`, `pull_metered_funds`
+  </Accordion>
+
+  <Accordion title="Swap vaults (5)">
+    The subscriber pays in one token and the merchant receives another through an approved swap router.
+
+    `configure_swap`, `clear_swap`, `approve_swap_router`, `revoke_swap_router`, `create_vault_with_swap`
+  </Accordion>
+
+  <Accordion title="Basket vaults (3)">
+    One subscription billed across several tokens. The subscriber approves each token separately.
+
+    `create_basket_vault`, `get_basket_vault`, `pull_basket_funds`
+  </Accordion>
+
+  <Accordion title="Pull escrow and disputes (6)">
+    Hold pulled funds for an escrow window so the subscriber can raise a dispute for an arbitrator to resolve.
+
+    `configure_escrow`, `raise_dispute`, `resolve_pull_dispute`, `claim_escrow_funds`, `claim_expired_dispute`, `get_escrow`
+  </Accordion>
+
+  <Accordion title="Streams (3)">
+    Continuous payment streams the recipient withdraws from as they accrue.
+
+    `create_stream`, `withdraw_from_stream`, `cancel_stream`
+  </Accordion>
+
+  <Accordion title="Payroll (18)">
+    Atomic batch payouts, delegated and multi-sig proposals, claimable payroll escrow and Merkle payroll for large recipient lists.
+
+    `batch_disburse`, `batch_disburse_delegated`, `propose_batch_disburse`, `approve_payroll_proposal`, `execute_payroll_proposal`, `get_payroll_proposal`, `propose_batch_disburse_multisig`, `batch_disburse_multisig`, `create_payroll_escrow`, `claim_payroll_escrow`, `reclaim_unclaimed_payroll`, `cancel_batch_payroll`, `get_payroll_escrow`, `create_merkle_payroll`, `claim_merkle_payroll`, `reclaim_merkle_payroll`, `get_merkle_payroll`, `is_merkle_leaf_claimed`
+  </Accordion>
+
+  <Accordion title="Merkle rewards (5)">
+    A reward admin publishes a Merkle root and recipients claim with a proof.
+
+    `set_reward_root`, `get_reward_root`, `get_reward_admin`, `is_reward_claimed`, `claim_reward`
+  </Accordion>
+
+  <Accordion title="Bounties (5)">
+    Funded bounties with a commit-reveal claim, and reclaim after expiry.
+
+    `create_bounty`, `commit_bounty_claim`, `reveal_bounty_claim`, `reclaim_expired_bounty`, `get_bounty`
+  </Accordion>
+
+  <Accordion title="Milestones (12)">
+    Milestone projects and milestone escrows that release funds per approved stage, with change requests, disputes and a dispute bond.
+
+    `create_milestone_project`, `submit_milestone_deliverable`, `request_milestone_changes`, `approve_and_release_milestone`, `get_milestone_project`, `create_milestone_escrow`, `approve_milestone`, `dispute_milestone_escrow`, `resolve_dispute_with_ruling`, `resolve_dispute`, `get_milestone_dispute_bond`, `get_milestone_escrow`
+  </Accordion>
+
+  <Accordion title="Revenue pools (4)">
+    Deposit revenue into a pool and let up to 100 shareholders claim dividends.
+
+    `create_revenue_pool`, `deposit_to_pool`, `claim_shareholder_dividends`, `get_revenue_pool`
+  </Accordion>
+
+  <Accordion title="Yield (5)">
+    Supply idle contract balances above a liquidity buffer to a configured lending market, and unwind them.
+
+    `configure_yield_strategy`, `deploy_idle_capital`, `redeem_yield_principal`, `emergency_unwind_yield`, `get_yield_strategy`
+  </Accordion>
+
+  <Accordion title="Protocol admin (15)">
+    Admin transfer, timelocked parameter updates, WASM upgrades, the emergency pause and the protocol fee.
+
+    `set_admin`, `propose_admin`, `claim_admin`, `get_admin`, `queue_param_update`, `execute_param_update`, `get_queued_param`, `upgrade`, `pause`, `unpause`, `is_paused`, `get_pause_state`, `reclaim_paused_vault`, `set_protocol_fee`, `get_protocol_fee`
+  </Accordion>
+</AccordionGroup>
+
+## Protocol admin
+
+The contract has one protocol admin, stored in persistent storage.
+
+- **Bootstrap.** On a fresh deployment with no admin, the first account to call `set_admin`, `upgrade`, `pause` or `unpause` becomes the admin. `scripts/deploy.sh` calls `set_admin` right after deploying, so run it in the same script and do not leave a new deployment without an admin.
+- **Transfer.** `propose_admin` by the current admin, then `claim_admin` by the new one. Two steps, so a typo cannot hand the contract to the wrong address.
+- **Powers.** Upgrade the WASM, pause and unpause every fund-moving entrypoint, set the protocol fee (at most 10%, `1_000` basis points) and queue timelocked parameter updates.
+- **Pause escape hatch.** If the protocol stays paused for more than 7 days, a subscriber can call `reclaim_paused_vault` to cancel their vault without the admin or the merchant.
+
 ## Types
+
+`VaultData` as stored on `main`. Vaults written by older deployments are migrated lazily when they are next read.
 
 ```rust
 #[contracttype]
@@ -47,6 +186,21 @@ pub struct VaultData {
     pub amount_per_interval: i128,
     pub interval_seconds: u64,
     pub last_pull_timestamp: u64,
+    pub grace_period_seconds: u64,
+    pub payment_status: u32,          // 0 active, 1 grace, 2 defaulted, 3 expired, 4 cancelled
+    pub initial_timestamp: u64,
+    pub pull_sequence: u64,           // u64::MAX until the first pull
+    pub is_paused: bool,
+    pub trial_end_timestamp: u64,     // 0 means no trial
+    pub setup_fee: i128,
+    pub expiration_ledger: u32,       // 0 means no expiry
+    pub lifetime_cap_amount: i128,    // -1 means no cap
+    pub total_pulled_amount: i128,
+    pub created_ledger: u32,
+    pub min_commitment_ledgers: u64,
+    pub early_cancellation_fee: i128,
+    pub settled_cycle_count: u32,
+    pub loyalty_discount_schedule: Vec<LoyaltyDiscountTier>,
 }
 
 #[contracttype]
@@ -91,7 +245,7 @@ threshold        = 120_960
 
 ## Token model
 
-Orbit is always the **spender**, never the holder:
+For subscriptions, Orbit is always the **spender**, never the holder:
 
 ```rust
 token::Client::new(&env, &token).transfer_from(
@@ -101,6 +255,10 @@ token::Client::new(&env, &token).transfer_from(
     &amount,
 );
 ```
+
+`pull_funds`, `batch_pull_funds` and `batch_disburse` move funds straight from the payer to the recipient.
+
+Some features do hold a balance in the contract until it is claimed or released: pull escrow, streams, payroll escrow, Merkle payroll, bounties, milestones, revenue pools, gas subsidy pools, loyalty staking and yield. Check the feature's entrypoints before you assume a flow is non-custodial.
 
 Any SEP-41 token works: a Stellar Asset Contract (USDC, XLM) or a custom Soroban token that implements `approve` and `transfer_from`.
 

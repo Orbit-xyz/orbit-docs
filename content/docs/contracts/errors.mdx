@@ -3,7 +3,54 @@ title: "Contract errors"
 description: "Every way an Orbit invocation can fail, and what to do about it."
 ---
 
-Orbit currently fails with host panics that carry a string message, not typed `contracterror` codes. Typed codes are on the [roadmap](/roadmap).
+Orbit fails in two ways. Newer checks return a **typed error code** from `OrbitContractError` or `DelegatedAuthError`. Older checks still use **host panics** with a string message, listed in the [table further down](#panic-messages).
+
+<Note>
+  The typed codes are in the source on `main`. The current testnet deployment predates them, so it only returns panic messages. See the [contract overview](/contracts/overview).
+</Note>
+
+## Typed error codes
+
+A typed error surfaces in simulation and transaction results as `Error(Contract, #<code>)`.
+
+### `OrbitContractError`
+
+| Code | Name | Meaning |
+|---|---|---|
+| `300` | `InvalidMerkleProof` | The Merkle proof does not match the stored root |
+| `301` | `AlreadyClaimed` | This leaf or reward was already claimed |
+| `302` | `MissingMerkleRoot` | No Merkle root has been set yet |
+| `303` | `InvalidRewardAmount` | The reward amount is not valid |
+| `304` | `UnauthorizedRootUpdate` | The caller is not the reward admin |
+| `305` | `InvalidMerkleRoot` | The submitted Merkle root is not valid |
+| `306` | `VaultExpired` | The vault is past its `expiration_ledger` |
+| `307` | `LifetimeCapExceeded` | The pull would go over `lifetime_cap_amount` |
+| `308` | `InvalidVaultLimit` | Invalid expiration ledger or lifetime cap |
+| `309` | `EmergencyPaused` | The protocol is paused, so fund-moving calls are disabled |
+| `310` | `RateLimitExceeded` | The pull would breach the vault's rolling-window cap |
+| `311` | `InvalidRateLimit` | Invalid rate-limit window or ceiling |
+| `312` | `InvalidFeeConfig` | Protocol fee above the 10% ceiling (`1_000` basis points) |
+| `313` | `UnauthorizedAdmin` | The caller is not the protocol admin |
+| `314` | `InvalidMilestoneEscrow` | Malformed milestone escrow configuration |
+| `315` | `MilestoneAlreadyReleased` | The milestone was already released, or the escrow is finalized |
+| `316` | `MilestoneNotDisputed` | Dispute resolution on an escrow that is not disputed |
+| `317` | `InvalidDisputeSplit` | The dispute split does not add up to the remaining balance |
+| `318` | `VaultPaused` | The vault is paused by the subscriber or the merchant |
+| `319` | `RevenueSplitBpsMismatch` | Revenue split basis points do not add up to exactly `10_000` |
+| `320` | `InvalidRevenueSplit` | Empty or too long split list, a zero share, or a duplicate recipient |
+
+### `DelegatedAuthError`
+
+Returned by `create_vault_delegated` and `batch_create_vaults_delegated`.
+
+| Code | Name | Meaning |
+|---|---|---|
+| `1` | `InvalidSignature` | The subscriber is not an Ed25519 account, so it cannot have signed |
+| `2` | `InvalidNonce` | The nonce is not the subscriber's current nonce (replayed or stale) |
+| `3` | `SignatureExpired` | The current ledger is past `expiry_ledger` |
+| `4` | `InvalidAuthorization` | `amount` or `interval_ledgers` is not positive, or the interval overflows |
+
+## Panic messages
 
 | Message / source | Entrypoint | Cause | Fix |
 |---|---|---|---|

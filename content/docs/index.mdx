@@ -19,10 +19,10 @@ Orbit is a pull-payment protocol built on **Stellar Soroban**. A subscriber sign
 
 ## What is Orbit?
 
-Orbit separates **authorization** from **custody**. The subscriber sets a spending ceiling on the token itself, and the Orbit contract decides when the merchant may use it. Funds go straight from the subscriber's wallet to the merchant's. Orbit never holds a balance.
+Orbit separates **authorization** from **custody**. The subscriber sets a spending ceiling on the token itself, and the Orbit contract decides when the merchant may use it. Subscription funds go straight from the subscriber's wallet to the merchant's, and Orbit never holds them unless you opt into features like [pull escrow](/contracts/overview#all-entrypoints).
 
 <Note>
-  Orbit is live on Stellar Testnet. The contract is not audited yet, and mainnet is on the [roadmap](/roadmap).
+  Orbit is live on Stellar Testnet. The testnet deployment runs an earlier build than `main`, so check the [contract overview](/contracts/overview) for what is deployed. The contract is not audited yet, and mainnet is on the [roadmap](/roadmap).
 </Note>
 
 ## What Orbit handles
@@ -37,7 +37,7 @@ Orbit separates **authorization** from **custody**. The subscriber sets a spendi
   </Accordion>
 
   <Accordion title="Checkout" icon="credit-card">
-    Send customers to a [hosted checkout page](/checkout/hosted-checkout) at `/pay/[id]`, or embed the [`<OrbitCheckout />` widget](/checkout/widget) in your own React app. Both connect the Freighter wallet.
+    Send customers to a [hosted checkout page](/checkout/hosted-checkout) at `/pay/[id]`, which connects Freighter, or embed the [`<OrbitCheckout />` widget](/checkout/widget) in your own React app. The widget supports Freighter, Albedo, LOBSTR, Hana and xBull, plus WalletConnect on mobile.
   </Accordion>
 
   <Accordion title="Merchant dashboard and API" icon="gauge">
@@ -74,7 +74,7 @@ Orbit is for teams that already get paid in stablecoins and want billing that ru
 <Tabs>
   <Tab title="Non-custodial">
     <Card title="Funds stay with the subscriber">
-      Orbit is only the *spender* on the token. Every transfer goes straight from the subscriber to the merchant, and the contract never holds a balance.
+      For subscriptions, Orbit is only the *spender* on the token. Every pull goes straight from the subscriber to the merchant, and the contract never holds those funds unless you turn on pull escrow.
     </Card>
 
     <Card title="Cancel on the token itself">
@@ -93,8 +93,8 @@ Orbit is for teams that already get paid in stablecoins and want billing that ru
   </Tab>
 
   <Tab title="Ship faster">
-    <Card title="Four functions">
-      The whole contract is `create_vault`, `get_vault`, `pull_funds` and `batch_disburse`, so there's very little to learn.
+    <Card title="Start with four calls">
+      A subscription needs only `create_vault`, `get_vault`, `pull_funds` and `cancel_vault`. Trials, metered billing, escrow, streams and multi-sig payroll are there when you need them. See [all entrypoints](/contracts/overview#all-entrypoints).
     </Card>
 
     <Card title="Testnet first">
