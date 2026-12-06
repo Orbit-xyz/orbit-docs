@@ -1,0 +1,175 @@
+---
+title: "Authentication"
+description: "Authenticate merchant requests with an API key, stay inside rate limits, and optionally sign requests and make them idempotent."
+---
+
+Merchant routes need an **API key**. Public routes used by checkout, such as [`GET /plans/{id}`](/api-reference/get-plan) and [`POST /subscriptions`](/api-reference/create-subscription), do not.
+
+## API keys
+
+A key looks like this:
+
+```text
+orb_test_71c2e0a4...   (64 hex characters after the prefix)
+orb_live_9b3f1d77...
+```
+
+| Part | Meaning |
+|---|---|
+| `orb_` | Every Orbit key starts with this |
+| `test` or `live` | The key's environment |
+| 64 hex characters | 32 random bytes |
+
+The API stores only a SHA-256 hash of the key and a short prefix such as `orb_live_71c2`. The full secret is shown **once**, when the key is created. If you lose it, create a new key and revoke the old one.
+
+### Send the key
+
+Pass it as a Bearer token:
+
+```bash
+curl http://localhost:3001/subscribers \
+  -H "Authorization: Bearer orb_test_..."
+```
+
+The key decides which merchant you are. You do not need to send `merchant_id` on authenticated routes. If you do send one and it is a different merchant, the API returns `403`:
+
+```json
+{ "error": "merchant_id does not match the authenticated API key" }
+```
+
+### Get your first key
+
+There is no key yet when you start, so create the first one directly against the database from the backend folder:
+
+```bash
+cd Orbit/apps/backend
+npm run create-api-key -- <merchant_id> "Server key" test
+```
+
+It prints the secret once. After that, create, list and revoke keys over the API with [API keys](/api-reference/api-keys).
+
+### Test and live keys
+
+A `test` key cannot create a `live` key. Only a `live` key can create another `live` key, so a leaked test key cannot be turned into production credentials.
+
+### Authentication errors
+
+All of these return `401` with a `WWW-Authenticate: Bearer realm="orbit"` header:
+
+| Message | Cause |
+|---|---|
+| `Missing API key: send Authorization: Bearer orb_...` | No `Authorization` header, or it is not a Bearer token |
+| `Malformed API key` | The token does not match `orb_(live\|test)_<64 hex>` |
+| `Invalid or revoked API key` | The key does not exist, was revoked, or its merchant was deleted |
+
+## Rate limits
+
+Two limits apply, both over a rolling window of 60 seconds by default (`RATE_LIMIT_WINDOW_MS`):
+
+| Limit | Applies to | Default |
+|---|---|---|
+| Per IP | Every route, public or not | `300` requests (`IP_RATE_LIMIT_MAX`) |
+| Per API key | Authenticated routes | `free` tier `60`, `pro` tier `600` (`API_KEY_FREE_TIER_LIMIT`, `API_KEY_PRO_TIER_LIMIT`) |
+
+New keys are on the `free` tier. The server also scales these allowances by a reputation score (for example, key environment and wallet age), so treat them as a ceiling, not a guarantee, and read the headers.
+
+Every limited response carries:
+
+| Header | Meaning |
+|---|---|
+| `RateLimit-Limit`, `X-RateLimit-Limit` | Requests allowed in the window |
+| `RateLimit-Remaining`, `X-RateLimit-Remaining` | Requests left |
+| `RateLimit-Reset` | Seconds until a request leaves the window |
+| `X-RateLimit-Reset` | Unix time (seconds) when `Remaining` next goes up |
+| `RateLimit-Policy` | `<limit>;w=<window seconds>` |
+
+Going over returns `429` with a `Retry-After` header (seconds):
+
+```json
+{
+  "error": "API key rate limit exceeded, please retry later",
+  "code": "rate_limit_exceeded",
+  "limit": 60,
+  "remaining": 0,
+  "retry_after": 12,
+  "reset_at": "2026-12-07T10:00:12.000Z",
+  "tier": "free"
+}
+```
+
+`tier` is only present on the per-key limit.
+
+## Request signing
+
+[`POST /plans`](/api-reference/create-plan), [`POST /trigger-pull`](/api-reference/trigger-pull) and [`POST /submit-pull`](/api-reference/submit-pull) also accept an HMAC signature, so a request cannot be altered or replayed later.
+
+Sign this string with HMAC-SHA256, using your full API key as the secret:
+
+```text
+<timestamp>.<METHOD>.<path>.<raw body>
+```
+
+- `timestamp` is Unix time in seconds and must be within **5 minutes** of the server clock.
+- `METHOD` is uppercase, for example `POST`.
+- `path` is the request path without the query string, for example `/trigger-pull`.
+- `raw body` is the exact bytes you send. Sign the string you send, not a re-serialized copy.
+
+Send the hex digest (optionally prefixed with `sha256=`) and the timestamp:
+
+```ts
+import { createHmac } from "node:crypto";
+
+const apiKey = process.env.ORBIT_API_KEY!;
+const body = JSON.stringify({ subscription_id: "b2a9e4c1-..." });
+const timestamp = Math.floor(Date.now() / 1000).toString();
+const signature = createHmac("sha256", apiKey)
+  .update(`${timestamp}.POST./trigger-pull.${body}`)
+  .digest("hex");
+
+await fetch("http://localhost:3001/trigger-pull", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${apiKey}`,
+    "Content-Type": "application/json",
+    "X-Orbit-Timestamp": timestamp,
+    "X-Orbit-Request-Signature": signature,
+  },
+  body,
+});
+```
+
+Signing is optional by default. An unsigned request is accepted unless the server sets `REQUIRE_REQUEST_SIGNATURES=true`. A request that sends either header must send both, with a valid signature.
+
+A bad signature returns `401` with `"code": "INVALID_REQUEST_SIGNATURE"` and one of these messages:
+
+| Message | Cause |
+|---|---|
+| `This endpoint requires X-Orbit-Request-Signature and X-Orbit-Timestamp` | Signatures are required and none was sent |
+| `X-Orbit-Request-Signature and X-Orbit-Timestamp must be sent together` | Only one header was sent |
+| `X-Orbit-Timestamp must be a Unix timestamp in seconds` | The timestamp is not a number of seconds |
+| `Request timestamp is outside the 5 minute tolerance window` | The clock is off, or the request is old |
+| `Malformed request signature` | The signature is not 64 hex characters |
+| `Signed requests must send a JSON body` | A body was sent that is not JSON |
+| `Request signature does not match` | Wrong key, path, timestamp or body |
+
+## Idempotency
+
+`POST /plans`, `POST /trigger-pull`, `POST /submit-pull` and `POST /subscriptions` accept an `Idempotency-Key` header (1 to 255 characters). Retry with the same key and the same body, and the API runs the request at most once.
+
+```bash
+curl -X POST http://localhost:3001/plans \
+  -H "Authorization: Bearer orb_test_..." \
+  -H "Idempotency-Key: create-pro-monthly-2026-12" \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Pro Monthly", "usdc_amount": 290000000, "interval_seconds": 2592000 }'
+```
+
+| Situation | Result |
+|---|---|
+| First request | Runs normally |
+| Retry after it finished | The stored response is returned with `Idempotent-Replayed: true` |
+| Retry while the first is still running | `409` with `Retry-After: 1` |
+| Same key, different path or body | `422` |
+| The first attempt failed with a `5xx` | The retry runs again |
+
+Keys are kept for 24 hours (`IDEMPOTENCY_KEY_TTL_SECONDS`).
