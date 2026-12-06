@@ -3,18 +3,21 @@ title: "List subscribers"
 description: "GET /subscribers lists subscriptions across every plan a merchant owns."
 ---
 
-<Endpoint method="GET" path="/subscribers?merchant_id={merchant_id}" />
+<Endpoint method="GET" path="/subscribers" />
+
+Requires an [API key](/api-reference/authentication). Returns subscriptions on every plan owned by the key's merchant.
 
 ## Query
 
-<ParamField query="merchant_id" type="uuid" required>
-  Merchant whose subscribers to list. Must be a valid UUID.
+<ParamField query="merchant_id" type="uuid">
+  Optional. If you send it and it is a different merchant from the key's, the request fails with `403`.
 </ParamField>
 
 ## Request
 
 ```bash
-curl "http://localhost:3001/subscribers?merchant_id=3f0c6a1e-..."
+curl http://localhost:3001/subscribers \
+  -H "Authorization: Bearer orb_test_..."
 ```
 
 ## Response `200`
@@ -33,11 +36,14 @@ curl "http://localhost:3001/subscribers?merchant_id=3f0c6a1e-..."
 }
 ```
 
-A merchant with no subscribers, or a `merchant_id` that does not exist, returns `200` with an empty `subscribers` array.
+A merchant with no subscribers gets `200` with an empty `subscribers` array.
 
 ## Errors
 
 | Status | When |
 |---|---|
-| `400` | `merchant_id` is missing or is not a valid UUID |
+| `400` | `merchant_id` is not a valid UUID |
+| `401` | Missing or invalid API key |
+| `403` | `merchant_id` does not match the API key |
+| `429` | [Rate limit](/api-reference/authentication#rate-limits) exceeded |
 | `500` | Database error |

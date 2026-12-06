@@ -9,13 +9,21 @@ Every error response body has this shape:
 { "error": "Invalid input on merchant_id: merchant_id must be a valid UUID" }
 ```
 
+Some errors add a machine-readable `code`, for example `rate_limit_exceeded` or `INVALID_REQUEST_SIGNATURE`.
+
 | Status | When | Retry? |
 |---|---|---|
-| `400` | The request failed validation: a field is missing, has the wrong type or the wrong format | No. Fix the request |
-| `401` | `merchant_secret` does not match the plan owner's wallet (`/trigger-pull`) | No |
-| `404` | Plan, subscription or merchant not found | No |
-| `500` | Server misconfiguration, database error, or the Soroban simulation or submission failed. The message is passed through | Depends on the message |
-| `502` | The pull transaction failed on-chain (`/trigger-pull`) | Depends on the cause. See [contract errors](/contracts/errors) |
+| `202` | Not an error. A pull was submitted but not confirmed in time (`/submit-pull`) | Check the transaction first |
+| `400` | The request failed validation: a field is missing, has the wrong type or format, or a signed pull does not match the subscription | No. Fix the request |
+| `401` | Missing, malformed or revoked API key, a bad request signature, or a signed pull without a valid merchant signature. See [Authentication](/api-reference/authentication#authentication-errors) | No |
+| `403` | `merchant_id` does not match the API key, or a `test` key tried to create a `live` key | No |
+| `404` | Plan, subscription, merchant or API key not found | No |
+| `409` | A billing operation for the subscription is already running, an `Idempotency-Key` is still in progress, a fiat rate moved past the slippage tolerance, the wallet is already subscribed to the plan, or a coupon's redemption limit is reached | Billing and idempotency conflicts: yes, after a short wait. The others: no |
+| `422` | An `Idempotency-Key` was reused with a different request | No. Use a new key |
+| `429` | Rate limit exceeded. See [Rate limits](/api-reference/authentication#rate-limits) | Yes, after `Retry-After` seconds |
+| `500` | Server misconfiguration, database error, or Soroban simulation or submission failed. The message is passed through | Depends on the message |
+| `502` | The pull transaction failed on-chain (`/submit-pull`) | Depends on the cause. See [contract errors](/contracts/errors) |
+| `503` | The primary database is unavailable, or no exchange rate is available for a fiat plan | Yes, later |
 
 ## Validation errors
 
@@ -31,10 +39,11 @@ Invalid input on <field>: <reason>
 | `id` (path) | Must be a UUID | `id parameter must be a valid UUID` |
 | `name` | Must not be empty or only spaces | `name cannot be empty` |
 | `usdc_amount` | Must be an integer greater than 0 | `usdc_amount must be an integer in raw token units`, `usdc_amount must be greater than 0` |
-| `usdc_amount` | Must be a whole number greater than 0 | `usdc_amount must be an integer in raw token units`, `usdc_amount must be greater than 0` |
 | `interval_seconds` | Must be a whole number greater than 0 | `interval_seconds must be a positive integer` |
 | `customer_wallet_address` | Must be a Stellar public key (`G...`) | `must be a valid Stellar Ed25519 public address` |
-| `merchant_secret` | Must not be empty | `merchant_secret is required` |
+| `signed_xdr` | Must not be empty | `signed_xdr is required` |
+| `currency` | `USDC`, `USD` or `EUR` | generic enum message |
+| `price_amount` | Must be greater than 0 (fiat plans) | `price_amount must be greater than 0` |
 
 A field that is missing or has the wrong type gets a generic reason instead:
 
@@ -42,22 +51,18 @@ A field that is missing or has the wrong type gets a generic reason instead:
 { "error": "Invalid input on name: Invalid input: expected string, received undefined" }
 ```
 
-`usdc_amount` and `interval_seconds` also accept numeric strings such as `"2592000"`. A value that is not a number returns `expected number, received NaN`, a fractional `usdc_amount` returns `usdc_amount must be an integer in raw token units`, and a fractional `interval_seconds` returns `expected int, received number`.
 `usdc_amount` and `interval_seconds` also accept numeric strings such as `"2592000"`. A value that is not a number returns `expected number, received NaN`. A fractional `usdc_amount` returns `usdc_amount must be an integer in raw token units`, and a fractional `interval_seconds` returns `expected int, received number`.
 
-`/trigger-pull` has one more `400` that does not use this format. It is returned when `merchant_secret` is not a valid Stellar secret key:
-
-```json
-{ "error": "Invalid merchant_secret: not a valid Stellar secret key" }
-```
+Endpoints that only accept known fields, such as `/trigger-pull`, `/submit-pull` and `/api-keys`, also reject unknown fields with a `400`.
 
 ## Not found
 
 | Message | Returned by |
 |---|---|
 | `Plan not found` | [`GET /plans/{id}`](/api-reference/get-plan), and [`POST /subscriptions`](/api-reference/create-subscription) when `plan_id` does not exist |
-| `Subscription not found` | [`POST /trigger-pull`](/api-reference/trigger-pull) |
-| `Merchant not found` | [`POST /trigger-pull`](/api-reference/trigger-pull) when the plan's merchant no longer exists |
+| `Subscription not found` | [`POST /trigger-pull`](/api-reference/trigger-pull) and [`POST /submit-pull`](/api-reference/submit-pull), including a subscription that belongs to another merchant |
+| `Merchant not found` | [`POST /plans`](/api-reference/create-plan) when the key's merchant no longer exists |
+| `API key not found or already revoked` | [`DELETE /api-keys/{id}`](/api-reference/api-keys#revoke-a-key) |
 
 A malformed ID is a `400`, not a `404`. You only get a `404` for a well-formed UUID that matches nothing.
 
@@ -67,11 +72,11 @@ A malformed ID is a `400`, not a `404`. You only get a `404` for a well-formed U
 |---|---|---|
 | `Supabase client not initialized` | `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` is not set on the API server | Set both and restart the server |
 | `ORBIT_CONTRACT_ID not set in .env` | `ORBIT_CONTRACT_ID` is not set (`/trigger-pull`) | Set it to the deployed contract ID |
-| Any other message | Passed through from the database or from Soroban | See below for `/trigger-pull` |
+| Any other message | Passed through from the database or from Soroban | See below for pulls |
 
-Recording the same wallet on the same plan twice also returns a `500`, with the database's unique constraint message.
+Recording the same wallet on the same plan twice returns `409` with `This wallet is already subscribed to this plan`.
 
-## Soroban failures on `/trigger-pull`
+## Soroban failures on pulls
 
 A `500` from `/trigger-pull` carries the simulation error. Match it against the [contract errors](/contracts/errors):
 
@@ -81,7 +86,7 @@ A `500` from `/trigger-pull` carries the simulation error. Match it against the 
 | `Vault does not exist` | The subscriber has not run `create_vault` |
 | allowance or balance error | Mark the subscription `past_due` and notify the subscriber |
 
-A `502` means the transaction was submitted and then failed on-chain. The body includes the `txHash`, and the API marks the subscription `past_due`:
+A `502` from `/submit-pull` means the transaction was submitted and then failed on-chain. The body includes the `txHash`, and the API marks the subscription `past_due`:
 
 ```json
 { "error": "Transaction failed on-chain", "txHash": "6f4a8b...19e0" }
