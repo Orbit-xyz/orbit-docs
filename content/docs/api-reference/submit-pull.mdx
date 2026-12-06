@@ -1,0 +1,99 @@
+---
+title: "Submit a pull"
+description: "POST /submit-pull verifies a merchant-signed pull_funds transaction, submits it and records the outcome."
+---
+
+<Endpoint method="POST" path="/submit-pull" />
+
+Second step of billing a cycle. Send the transaction from [`POST /trigger-pull`](/api-reference/trigger-pull) after the merchant has signed it.
+
+Requires an [API key](/api-reference/authentication). Accepts an optional [request signature](/api-reference/authentication#request-signing) and [`Idempotency-Key`](/api-reference/authentication#idempotency).
+
+## Body
+
+<ParamField body="subscription_id" type="uuid" required>
+  The subscription you prepared the pull for.
+</ParamField>
+
+<ParamField body="signed_xdr" type="string" required>
+  The signed transaction envelope, base64 XDR.
+</ParamField>
+
+## What the API checks
+
+Before submitting, the API rejects the transaction unless:
+
+- its source account is the plan owner's wallet,
+- it has exactly one operation, a call to `pull_funds` on the configured Orbit contract,
+- the arguments are this subscription's customer and merchant, and
+- it carries a valid signature from the merchant's wallet.
+
+Only one billing operation per subscription runs at a time.
+
+## Request
+
+```bash
+curl -X POST http://localhost:3001/submit-pull \
+  -H "Authorization: Bearer orb_test_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "subscription_id": "b2a9e4c1-...", "signed_xdr": "AAAAAgAAAAB..." }'
+```
+
+## Transaction confirmation
+
+After submission, the endpoint waits for the transaction to settle. It polls Soroban RPC's `getTransaction(txHash)` while the status is `NOT_FOUND`, every `1000` ms for up to `30000` ms by default. Configure these with `TX_POLL_INTERVAL_MS` and `TX_POLL_TIMEOUT_MS`.
+
+| Outcome | Response | Billing state |
+|---|---|---|
+| `SUCCESS` | `200` | `next_billing_date` advances and the subscription is `active` |
+| `FAILED` | `502` | Subscription marked `past_due`, failure recorded, `next_billing_date` unchanged |
+| Still `NOT_FOUND` at the end of the window | `202` | Unchanged |
+
+The polling window starts after submission. Preparation, submission and RPC calls add to the total request time.
+
+## Response `200`
+
+```json
+{
+  "message": "Successfully pulled funds on-chain!",
+  "txHash": "6f4a8b...19e0"
+}
+```
+
+## Response `202`
+
+```json
+{
+  "message": "Transaction submitted but not yet confirmed; check back later",
+  "txHash": "6f4a8b...19e0"
+}
+```
+
+A polling timeout does not cancel the transaction, and the API does not update `next_billing_date` later on its own. Check `getTransaction(txHash)` before you mark the cycle as paid or prepare another pull.
+
+## Errors
+
+| Status | When |
+|---|---|
+| `400` | A field is missing, `signed_xdr` is not a valid envelope, or the transaction is not this subscription's `pull_funds` |
+| `401` | Missing or invalid API key, bad request signature, the transaction source is not the plan owner, or the merchant signature is missing |
+| `404` | No subscription with this id for your merchant |
+| `409` | Another billing operation for this subscription is in progress, or the subscription has a promo whose on-chain terms are not verified |
+| `429` | [Rate limit](/api-reference/authentication#rate-limits) exceeded |
+| `500` | Submission was rejected by the network. See [contract errors](/contracts/errors) |
+| `502` | The transaction failed on-chain. The subscription is marked `past_due` |
+
+## How `next_billing_date` is calculated
+
+When the pull is confirmed, the API sets:
+
+```
+next_billing_date = pull time + plan.interval_seconds
+```
+
+- **Pull time** is the API server's clock when it sees the confirmation, not the previous `next_billing_date` and not the ledger timestamp.
+- The interval is a fixed number of seconds, not a calendar month. See [Plans](/subscriptions/plans#common-intervals).
+- A late pull pushes every later cycle back by the same delay. The schedule does not catch up.
+- `next_billing_date` only moves on a `200`.
+
+**Example.** A plan with `interval_seconds: 604800` (7 days) pulled at `2026-10-01T10:00:00Z` gets `next_billing_date` `2026-10-08T10:00:00Z`.

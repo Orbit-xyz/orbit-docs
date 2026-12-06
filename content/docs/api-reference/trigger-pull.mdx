@@ -1,90 +1,90 @@
 ---
-title: "Pull a billing cycle"
-description: "POST /trigger-pull signs and submits pull_funds for a subscription."
+title: "Prepare a pull"
+description: "POST /trigger-pull builds and simulates pull_funds for a subscription and returns an unsigned transaction for the merchant to sign."
 ---
 
 <Endpoint method="POST" path="/trigger-pull" />
 
-Builds `pull_funds(user, merchant)`, simulates it with `prepareTransaction`, signs it with the merchant key and submits it to Soroban Testnet. Once the transaction is confirmed, it sets `next_billing_date` to the pull time plus the plan's `interval_seconds`.
+Billing a cycle takes two calls, and the merchant's secret key never leaves their wallet:
 
-<Warning>
-  **Testnet only.** The merchant's secret seed travels in the request body. In production, sign on the client (Freighter) or with a KMS-held key.
-</Warning>
+1. **`POST /trigger-pull`** builds `pull_funds(user, merchant)`, simulates it with `prepareTransaction` and returns the unsigned transaction.
+2. The merchant **signs it in their wallet** (Freighter, a hardware wallet, or a KMS).
+3. **[`POST /submit-pull`](/api-reference/submit-pull)** checks the signed transaction, submits it and waits for confirmation.
+
+Requires an [API key](/api-reference/authentication). Accepts an optional [request signature](/api-reference/authentication#request-signing) and [`Idempotency-Key`](/api-reference/authentication#idempotency).
 
 ## Body
 
 <ParamField body="subscription_id" type="uuid" required>
-  Subscription to bill. Must be a valid UUID.
-</ParamField>
-
-<ParamField body="merchant_secret" type="string" required>
-  Merchant's secret seed (`S...`). Must be a valid Stellar secret key and match the wallet of the plan's owner.
+  Subscription to bill. It must belong to a plan owned by the authenticated merchant. No other fields are allowed.
 </ParamField>
 
 ## Request
 
 ```bash
 curl -X POST http://localhost:3001/trigger-pull \
+  -H "Authorization: Bearer orb_test_..." \
   -H "Content-Type: application/json" \
-  -d '{ "subscription_id": "b2a9e4c1-...", "merchant_secret": "S..." }'
+  -d '{ "subscription_id": "b2a9e4c1-..." }'
 ```
-
-## Transaction confirmation
-
-After submission, the endpoint waits for the transaction to settle. It calls Soroban RPC's `getTransaction(txHash)` immediately, then polls while the status is `NOT_FOUND`. By default, it waits `1000` ms between polls and uses a `30000` ms (30-second) polling window. Configure these with `TX_POLL_INTERVAL_MS` and `TX_POLL_TIMEOUT_MS`; see [API configuration](/api-reference/overview#base-url).
-
-A `SUCCESS` result returns `200` and advances `next_billing_date`. A `FAILED` result returns `502` and marks the subscription `past_due`, leaving `next_billing_date` unchanged. If the result is still `NOT_FOUND` when the polling window expires, the endpoint returns `202` with the transaction hash and leaves the subscription unchanged.
-
-The polling window starts after submission. It is not a strict timeout for the entire HTTP request: preparation, submission, RPC calls and the final polling delay can add to the request duration.
 
 ## Response `200`
 
 ```json
 {
-  "message": "Successfully pulled funds on-chain!",
-  "txHash": "6f4a8b...19e0"
+  "transaction_xdr": "AAAAAgAAAAB...",
+  "network_passphrase": "Test SDF Network ; September 2015",
+  "merchant_address": "GCMERCHANT...",
+  "subscription_id": "b2a9e4c1-...",
+  "usdc_amount": 290000000,
+  "currency": "USDC",
+  "rate": null
 }
 ```
 
-## Response `202`
+| Field | Meaning |
+|---|---|
+| `transaction_xdr` | The simulated, unsigned transaction. The merchant's wallet is the source account |
+| `network_passphrase` | Pass this to the wallet when signing |
+| `usdc_amount` | Raw USDC units this cycle settles |
+| `currency`, `rate` | For fiat plans (`USD`, `EUR`), the plan currency and the rate used to price this pull. `rate` is `null` for USDC plans |
 
-The transaction was submitted, but its outcome is still unknown:
+Nothing is submitted and billing state does not change at this step.
 
-```json
-{
-  "message": "Transaction submitted but not yet confirmed; check back later",
-  "txHash": "6f4a8b...19e0"
-}
+## Sign and submit
+
+```ts
+import { signTransaction } from "@stellar/freighter-api";
+
+const prepared = await fetch(`${API}/trigger-pull`, {
+  method: "POST",
+  headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ subscription_id }),
+}).then((r) => r.json());
+
+const { signedTxXdr } = await signTransaction(prepared.transaction_xdr, {
+  networkPassphrase: prepared.network_passphrase,
+});
+
+const result = await fetch(`${API}/submit-pull`, {
+  method: "POST",
+  headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ subscription_id, signed_xdr: signedTxXdr }),
+}).then((r) => r.json());
 ```
 
-A polling timeout does not cancel the on-chain transaction. The handler stops polling after returning this response; it does not later update `next_billing_date` automatically. Poll `getTransaction(txHash)` before marking the cycle as paid or retrying the pull.
+Sign and submit promptly. The transaction has a 30 second timeout, so prepare a new one if signing takes longer.
 
 ## Errors
 
 | Status | When |
 |---|---|
-| `202` | Submitted but not confirmed before the poll timeout. `next_billing_date` is unchanged |
-| `400` | `subscription_id` is not a valid UUID, or `merchant_secret` is missing or is not a valid Stellar secret key |
-| `401` | Secret does not match the plan owner's wallet |
-| `404` | Subscription not found, or the plan's merchant no longer exists |
-| `500` | Simulation or submission failed, or the server is missing `ORBIT_CONTRACT_ID`. See [contract errors](/contracts/errors) |
-| `502` | The transaction failed on-chain. The subscription is marked `past_due` |
+| `400` | `subscription_id` is missing or not a UUID, or the body has extra fields |
+| `401` | Missing or invalid API key, or a bad request signature. See [Authentication](/api-reference/authentication) |
+| `404` | No subscription with this id for your merchant |
+| `409` | Another billing operation for this subscription is in progress, the subscription has a promo whose on-chain terms are not verified, or (fiat plans) the rate moved past the slippage tolerance |
+| `429` | [Rate limit](/api-reference/authentication#rate-limits) exceeded |
+| `500` | Simulation failed, or the server is missing `ORBIT_CONTRACT_ID`. See [contract errors](/contracts/errors) |
+| `503` | (Fiat plans) no exchange rate is available |
 
-## How `next_billing_date` is calculated
-
-When the pull is confirmed on-chain, the API sets:
-
-```
-next_billing_date = pull time + plan.interval_seconds
-```
-
-- **Pull time** is the API server's clock at the moment it sees the confirmation, not the previous `next_billing_date` and not the ledger timestamp.
-- The interval is a fixed number of seconds, not a calendar month. See the "Intervals are fixed durations" note in [Plans](/subscriptions/plans#common-intervals).
-- A late pull pushes every later cycle back by the same delay. The schedule does not catch up.
-- `next_billing_date` only moves on a `200`. A `202` or `502` leaves it where it was.
-
-**Example.** A plan with `interval_seconds: 604800` (7 days) pulled at `2026-10-01T10:00:00Z` gets `next_billing_date` `2026-10-08T10:00:00Z`.
-
-<Note>
-  On a `202` the outcome is unknown. Poll `getTransaction(txHash)` before you mark the cycle as paid or retry the pull.
-</Note>
+A simulation failure usually means the pull would fail on-chain, for example `Too early to pull funds` or a missing vault. Fix the cause before preparing again.
