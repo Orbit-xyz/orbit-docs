@@ -1,13 +1,11 @@
 ---
 title: "Checkout widget"
-description: "Embed the <OrbitCheckout /> React component and run the subscription handshake from your own app."
+description: "Embed the <OrbitCheckout /> React component to run the full subscription handshake, approve and create_vault, from your own app."
 ---
 
-`<OrbitCheckout />` is a drop-in React component. It loads a plan, connects Freighter and records the subscription with `POST /subscriptions`.
+`<OrbitCheckout />` is an embeddable React checkout. It loads a plan, lets the customer pick a wallet, signs the USDC `approve` and Orbit `create_vault` transactions, waits for both to confirm, and only then records the subscription with `POST /subscriptions`.
 
-<Note>
-  The widget does not submit the onchain handshake yet. Pair it with the [signing code below](#signing-the-handshake-yourself) so the subscription is backed by a real vault.
-</Note>
+If either wallet transaction fails or is rejected, `POST /subscriptions` is not called and the error stays visible in the widget.
 
 ## Install
 
@@ -18,12 +16,19 @@ git clone https://github.com/Orbit-xyz/Orbit
 cd Orbit/packages/checkout-widget
 npm install
 npm run dev     # preview at http://localhost:5173
+npm test        # unit tests
 ```
 
-Copy `src/OrbitCheckout.jsx` into your app, and install its peer dependencies:
+To use it in your own app, copy the package's `src/` folder (the component imports several helper modules from it) and install the same dependencies listed in its `package.json`, including `@creit.tech/stellar-wallets-kit`, `@stellar/stellar-sdk`, `@stellar/freighter-api`, `framer-motion`, `gsap` and `qrcode`.
 
-```bash
-npm install @stellar/freighter-api @stellar/stellar-sdk framer-motion
+Set the public Vite environment, or pass the matching props:
+
+```dotenv
+VITE_ORBIT_CONTRACT_ID=C...
+VITE_USDC_CONTRACT_ID=C...
+VITE_SOROBAN_RPC_URL=https://soroban-testnet.stellar.org
+VITE_STELLAR_NETWORK_PASSPHRASE=Test SDF Network ; September 2015
+VITE_WALLETCONNECT_PROJECT_ID=        # optional, enables WalletConnect
 ```
 
 ## Usage
@@ -36,81 +41,190 @@ export function Subscribe() {
     <OrbitCheckout
       planId="7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20"
       apiUrl="https://your-orbit-api.example.com"
+      allowedWallets={["freighter", "albedo", "lobstr", "hana", "xbull"]}
+      onSuccess={({ txHash }) => console.log("subscribed", txHash)}
     />
   );
 }
 ```
 
+## Wallets
+
+The widget uses these Stellar Wallets Kit modules:
+
+- Freighter
+- Albedo
+- LOBSTR
+- Hana
+- xBull
+
+Use `allowedWallets` to show a subset. The chosen wallet is remembered in `localStorage`.
+
+When the picker opens, the widget checks for the Freighter and xBull browser extensions. Detected wallets are marked **Installed** and moved to the top, and if exactly one is found it is offered as a one-click quick connect.
+
+### Mobile
+
+Phones have no browser extensions, so on mobile the widget changes the list:
+
+- **WalletConnect** is the reliable path. Set `walletConnectProjectId` (from [WalletConnect Cloud](https://cloud.reown.com)) to show it. Without it, the option is hidden.
+- **Open in LOBSTR app** and **Open in Hana app** try each wallet's URL scheme. These schemes are not documented by the wallets, so this is best effort. If the app does not open within about 1.5 seconds, the widget shows an install link and suggests WalletConnect.
+- **Albedo** works in any mobile browser.
+
+### Desktop to mobile QR handover
+
+On desktop, **Scan with Mobile Wallet** shows a QR code that opens the same checkout page on a phone, with a session that expires after five minutes. After the phone signs, the Merchant API checks the confirmed transaction against the plan before the desktop shows the receipt.
+
+The QR target must be reachable from the phone over HTTPS and must render the same widget. The backend needs `ORBIT_CONTRACT_ID`, `USDC_CONTRACT_ID` and `SOROBAN_RPC_URL`, and `REDIS_URL` when you run more than one API instance.
+
 ## Props
 
-<ParamField path="planId" type="string" required>
-  The plan's UUID from the dashboard or `POST /plans`. The widget fetches `GET {apiUrl}/plans/{planId}`.
-</ParamField>
-
-<ParamField path="planData" type="object">
-  Pass a plan object you already have to skip the fetch. Shape: `{ id, name, usdc_amount, interval_seconds, merchants: { name } }`.
-</ParamField>
-
-<ParamField path="apiUrl" type="string" default="http://localhost:3001">
-  Base URL of your Merchant API.
-</ParamField>
-
-## States
-
-The widget is always in exactly one of these states.
-
-| State | When | What the user sees |
+| Prop | Default | Description |
 |---|---|---|
-| Loading | The widget is fetching `GET {apiUrl}/plans/{planId}` | "Loading Orbit checkout..." |
-| Error | The plan request failed, or no `planId` was passed | "Unable to load plan", a short message and a **Try again** button |
-| Ready | The plan loaded and no wallet is connected | Plan name, merchant, price, interval and a **Connect Freighter Wallet** button |
-| Connected | Freighter returned an address | The shortened address and a **Subscribe & Approve** button |
-| Success | `POST /subscriptions` returned `201` | "Payment Approved" and "You are now subscribed to *plan name*." |
+| `planId` | none | Plan UUID, loaded from `GET {apiUrl}/plans/{planId}` |
+| `planData` | none | A plan you already have, to skip the fetch. Must include the merchant wallet address |
+| `apiUrl` | `http://localhost:3001` | Merchant API base URL |
+| `allowedWallets` | all five | Stellar Wallets Kit wallet IDs to show |
+| `orbitContractId` | `VITE_ORBIT_CONTRACT_ID` | Orbit contract address |
+| `tokenContractId` | `VITE_USDC_CONTRACT_ID` | USDC Stellar Asset Contract address |
+| `rpcUrl` | Stellar Testnet RPC | Soroban RPC endpoint |
+| `networkPassphrase` | Stellar Testnet | Network used for signing |
+| `walletConnectProjectId` | `VITE_WALLETCONNECT_PROJECT_ID` | Enables the WalletConnect option |
+| `theme` | `auto` | `dark`, `light`, `auto`, or a [brand object](#theming) |
+| `accentColor` | `#6366f1` | Hex color for buttons and active states |
+| `borderRadius` | `md` | `none`, `sm`, `md`, `lg` or `full` |
+| `fontFamily` | `inherit` | CSS font stack |
+| `customClasses` | `{}` | Optional `{ modal, header, button }` class names |
+| `allowedOrigins` | `[]` | Trusted parent origins for [lifecycle events](#lifecycle-events). Empty means same-origin parent only |
+| `requireConsent` | `false` | Shows a required consent checkbox and disables every wallet and subscribe button until it is checked |
+| `termsUrl` | none | Link for "Terms of Service" in the consent text |
+| `privacyUrl` | none | Link for "Privacy Policy". The clause is left out if not set |
+| `demo` | `false` | Adds a labelled offline preview. It never signs or records a subscription |
+| `sandbox` | `false` | Runs a fully simulated checkout. See [Sandbox mode](#sandbox-mode) |
+| `onSuccess` | none | Called with `{ vaultId, planId, txHash, sandbox }`, plus `subscriptionId` for live checkouts |
+| `onError` | none | Called with `{ code, message }` when a subscription fails |
+| `onClose` | none | Called when the customer closes or cancels checkout |
 
-### Loading
+## Before the customer signs
 
-Shown on mount and again after every retry. It is skipped when you pass `planData`, because there is nothing to fetch.
+- **Allowance.** Without a promo code, the `approve` allowance covers 12 billing cycles and expires after those cycles plus a ledger safety margin.
+- **Simulation and fees.** The widget simulates both transactions, reads the USDC and XLM balances, and shows estimated fees before asking for a signature.
+- **USDC readiness.** After connecting, it checks the wallet's USDC trustline and balance for the selected network and shows the exact shortfall if there is one. The subscribe button stays disabled until the check passes. The widget never adds a trustline or signs anything on its own.
+- **Recovery.** In-flight transaction hashes are saved in `localStorage`, so the widget can check them again after a refresh.
 
-### Error and retry
+## Promo codes
 
-The widget enters the error state when the plan request cannot be completed:
+A **Have a promo code?** link opens a code field. Applying it calls `POST {apiUrl}/api/promo/validate` with `{ plan_id, code }`.
 
-- the network request fails (API down, wrong host, blocked by CORS), or
-- the API answers with any non-2xx status (unknown or malformed `planId`, server error).
+| `reason` | Message shown |
+|---|---|
+| `invalid` | This promo code is not valid. |
+| `expired` | This promo code has expired. |
+| `exhausted` | This promo code has reached its redemption limit. |
+| `not_applicable` | This promo code cannot be applied to this plan. |
+| `network` | Could not check this promo code. Check your connection and try again. |
 
-The user sees the heading "Unable to load plan" with the message "Unable to load plan. Please check your connection or try again." and a **Try again** button. The button sends the same request again and puts the widget back in the loading state. There is no automatic retry and no limit on manual retries.
+A vault always pulls the same `amount_per_interval`, so with a promo the widget creates the vault at the discounted amount and approves only the promotional cycles. For example, 20 USDC discounted to 10 USDC for 3 monthly cycles approves 30 USDC, not 240. When the promotion ends, the allowance is used up and the subscriber approves the regular price through the re-authorization flow. The validated code is sent as `coupon_code` in `POST /subscriptions`.
 
-The widget never shows placeholder plan data. If the plan cannot be loaded, no price is displayed and the user cannot subscribe.
+## Theming
 
-If neither `planId` nor `planData` is passed, the message is "No planId provided." instead. Retrying does not help in that case, so fix the props.
+`theme` accepts a brand object. The string form and the `accentColor`, `borderRadius` and `fontFamily` props still work.
 
-### Ready
+```jsx
+<OrbitCheckout
+  planId="your-plan-id"
+  theme={{
+    mode: "dark",
+    primaryColor: "#6366f1",
+    backgroundColor: "#171923",
+    borderRadius: "md",
+    fontFamily: "Inter, sans-serif",
+    logoUrl: "https://merchant.example/logo.svg",
+  }}
+/>
+```
 
-Wallet problems are shown inline under the connect button and do not leave this state:
+Missing values fall back to Orbit defaults. Invalid colors and non-HTTP(S) logo URLs are ignored. The `--orbit-*` CSS variables are set on `.orbit-checkout-root` only, so they never leak into your page.
 
-- Freighter not installed: "Install Freighter to continue." with a **Get Freighter** link.
-- Request rejected or extension locked: the message Freighter returned, or "Could not reach Freighter. Is the extension unlocked?"
+## Lifecycle events
 
-### Connected
+The widget reports progress in two ways.
 
-While the request is in flight the button reads "Approving..." and is disabled. If `POST /subscriptions` does not return `201`, the API's error message is shown above the button and the user can press it again.
+**In the same window**, it dispatches `CustomEvent`s on `window`. Successful subscriptions are dispatched as `orbit:success`.
 
-### Success
+**To a parent window**, when embedded in an iframe, it posts messages to the origins in `allowedOrigins` (or the same origin if empty):
 
-Terminal state. The widget does not reset on its own. Remount it to start a new checkout.
+| Event | Payload |
+|---|---|
+| `orbit:ready` | `{ type, planId }` |
+| `orbit:wallet_connected` | `{ type, address }` |
+| `orbit:account_changed` | `{ type, previousAddress, address }` |
+| `orbit:subscribed` | `{ type, subscriptionId, planId, txHash, couponCode? }` |
+| `orbit:error` | `{ type, message }` |
+| `orbit:close` | `{ type }` |
+| `orbit:bridge_funds_arrived` | `{ type, address, balance }` |
 
-### Troubleshooting the error state
+### Verified iframe handshake
 
-Open the browser console first. The widget logs `Could not load plan from API:` followed by the underlying error.
+For a cross-origin embed, the widget also sends typed `ORBIT_CHECKOUT_*` messages, but only after the parent proves it is the expected window. Pass your exact origin in `allowedOrigins` (never `*`), add the listener before the iframe loads, and echo the nonce back:
 
-- **Wrong `apiUrl`.** The default is `http://localhost:3001`, which only works on your own machine. Pass your deployed Merchant API URL with no trailing slash, and use `https` if your page is served over `https`.
-- **CORS.** The browser blocks the request if the API does not allow your page's origin. Check the network tab for a failed request with no status code. The reference backend allows every origin, so this usually means a proxy or a custom deployment is stripping the headers.
-- **Unknown `planId`.** The id must be the plan's UUID exactly as returned by `POST /plans`. Test it directly with `curl {apiUrl}/plans/{planId}`. A `400` means it is not a valid UUID, and a `404` or `500` means no plan has that id.
-- **API not running or misconfigured.** A `500` with `Supabase client not initialized` means the backend is missing `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY`.
+```js
+const iframe = document.querySelector("#orbit-checkout");
+const checkoutOrigin = "https://checkout.example.com"; // your deployed checkout origin
+
+window.addEventListener("message", (event) => {
+  if (event.origin !== checkoutOrigin || event.source !== iframe.contentWindow) return;
+  const message = event.data;
+
+  if (message?.type === "ORBIT_CHECKOUT_HELLO" && typeof message.nonce === "string") {
+    iframe.contentWindow.postMessage({ type: "ORBIT_CHECKOUT_ACK", nonce: message.nonce }, checkoutOrigin);
+  } else if (message?.type === "ORBIT_CHECKOUT_SUCCESS") {
+    // { type, vaultId, transactionHash, timestamp, nonce }
+  } else if (message?.type === "ORBIT_CHECKOUT_FAILED") {
+    // { type, code, message, nonce }
+  } else if (message?.type === "ORBIT_CHECKOUT_CLOSED") {
+    // { type, nonce }
+  }
+});
+```
+
+<Warning>
+  A success message is not proof of payment. Verify the Stellar transaction, merchant and vault on your server before you give access.
+</Warning>
+
+## Consent
+
+Set `requireConsent` to show a required checkbox like:
+
+> I agree to the Terms of Service and Privacy Policy and authorize recurring billing of 49.00 USDC every 30 days until cancelled.
+
+The amount and interval come from the plan. Until it is checked, every wallet button and the subscribe button are disabled, and the widget checks consent again internally before connecting or signing.
+
+```jsx
+<OrbitCheckout
+  planId="e2a0b3df-2015-4672-9721-a1e94c1408d7"
+  requireConsent
+  termsUrl="https://example.com/terms"
+  privacyUrl="https://example.com/privacy"
+/>
+```
+
+## Bridging USDC from another chain
+
+After a wallet connects, a **Need USDC on Stellar?** link opens a modal with the customer's Stellar address and buttons that open [Allbridge](https://allbridge.io) in a new tab for Ethereum, Polygon, Arbitrum or Solana. The widget then watches the balance every 6 seconds for up to 30 minutes and fires `orbit:bridge_funds_arrived` when USDC lands. The customer still clicks **Subscribe** themselves.
+
+## Sandbox mode
+
+`<OrbitCheckout sandbox />` runs the whole checkout with an in-memory wallet and no network calls, for local development and Cypress or Playwright tests. A toolbar lets you pick the outcome (success, insufficient balance, user rejected, network timeout) and the confirmation delay.
+
+- Nothing signed in sandbox mode can be submitted.
+- Success payloads carry a mock `vaultId` and `txHash` with `sandbox: true`.
+- Balance and USDC checks are skipped.
+
+Use `sandbox={import.meta.env.DEV}` to keep it out of production builds.
 
 ## Signing the handshake yourself
 
-For full control, build the two subscriber transactions with `@stellar/stellar-sdk` and sign them with Freighter:
+The widget already signs the handshake for you. If you are building your own UI instead, these are the same two subscriber transactions the widget submits, built with `@stellar/stellar-sdk` and signed with Freighter:
 
 ```ts
 import { rpc, Contract, TransactionBuilder, nativeToScVal, Address } from "@stellar/stellar-sdk";
