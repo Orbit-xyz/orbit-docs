@@ -72,6 +72,12 @@ next_billing_date = pull time + plan.interval_seconds
 
 **Example.** A plan with `interval_seconds: 604800` (7 days) pulled at `2026-10-01T10:00:00Z` gets `next_billing_date` `2026-10-08T10:00:00Z`.
 
+## Convert amounts and intervals
+
+Amounts on chain are integers in raw token units, and USDC has 7 decimals, so 29 USDC is `290000000`. Use the converter to switch between the two and to see how long an interval lasts in ledgers and how the TTL is set.
+
+<UnitConverter />
+
 ## Failure handling
 
 | Failure | Meaning | Action |

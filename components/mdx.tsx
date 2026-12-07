@@ -8,6 +8,9 @@ import { Tab as FdTab, Tabs as FdTabs } from 'fumadocs-ui/components/tabs';
 import { Children, isValidElement, type ReactNode } from 'react';
 import { Mermaid } from '@/components/mermaid';
 import { OpenApiPlayground } from '@/components/openapi-playground';
+import { UnitConverter } from '@/components/unit-converter';
+import { VaultInspector } from '@/components/vault-inspector';
+import { WidgetConfigurator } from '@/components/widget-configurator';
 
 // Mintlify-style primitives mapped onto Fumadocs, so content stays portable.
 
@@ -117,6 +120,9 @@ export function getMDXComponents(components?: MDXComponents) {
     Endpoint,
     Mermaid,
     OpenApiPlayground,
+    UnitConverter,
+    VaultInspector,
+    WidgetConfigurator,
     ...components,
   } satisfies MDXComponents;
 }

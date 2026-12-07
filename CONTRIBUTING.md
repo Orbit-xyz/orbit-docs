@@ -4,7 +4,7 @@ Thanks for helping improve Orbit's developer documentation. This repository cont
 
 ## Local setup
 
-Use Node.js 20 and npm. From the repository root, install the locked dependencies and start the development server:
+Use Node.js 22 or later and npm. From the repository root, install the locked dependencies and start the development server:
 
 ```bash
 npm ci

@@ -6,9 +6,11 @@
     "build": "next build",
     "dev": "next dev",
     "start": "next start",
-    "types:check": "next typegen && tsc --noEmit"
+    "types:check": "next typegen && tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0",
     "cn": "^0.3.0",
     "fumadocs-core": "16.15.14",
     "fumadocs-mdx": "15.4.4",
@@ -30,6 +32,7 @@
     "@types/react-dom": "^19.3.0",
     "postcss": "^8.5.28",
     "tailwindcss": "^4.3.3",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }
