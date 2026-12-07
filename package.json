@@ -6,7 +6,8 @@
     "build": "next build",
     "dev": "next dev",
     "start": "next start",
-    "types:check": "next typegen && tsc --noEmit"
+    "types:check": "next typegen && tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0",

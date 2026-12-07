@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import yaml from 'js-yaml';
+import { load as loadYaml } from 'js-yaml';
 
 export interface DocsValidationResult {
   errors: string[];
@@ -31,7 +31,7 @@ function routeForMdxFile(docsDir: string, filePath: string): string {
 function parseFrontmatter(content: string): { title?: unknown; description?: unknown } | null {
   const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!match) return null;
-  const parsed = yaml.load(match[1]);
+  const parsed = loadYaml(match[1]);
   if (!parsed || typeof parsed !== 'object') return null;
   return parsed as { title?: unknown; description?: unknown };
 }
