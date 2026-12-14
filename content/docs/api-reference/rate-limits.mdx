@@ -1,0 +1,117 @@
+---
+title: "Rate limits"
+description: "Per-IP and per-API-key limits, the free and pro tiers, the rate limit headers, and how to retry a 429."
+---
+
+The Merchant API counts requests over a **sliding window** of 60 seconds by default. Each request is counted for exactly one window length after it arrives, so a client can never send twice the limit across a window boundary.
+
+## Limits
+
+Two limits apply. A request must pass both.
+
+| Limit | Applies to | Default per window | Counted by |
+|---|---|---|---|
+| Per IP | Every route, public or not | `300` | Client IP address |
+| Per API key | Routes that need an [API key](/api-reference/authentication) | Depends on the key's tier | API key ID |
+
+The relayer routes (`/relay/prepare-pull`, `/relay/submit-pull` and the sponsor routes) also have their own limits on top of these.
+
+## API key tiers
+
+Every API key has a rate limit tier. Keys created before tiers existed, and keys whose tier is missing or not recognized, are treated as `free`.
+
+| Tier | Requests per window |
+|---|---|
+| `free` | `60` |
+| `pro` | `600` |
+
+The tier quota is the base allowance. The server then scales it by a reputation score: by default `live` keys get 3x and `test` keys 1x, a merchant wallet younger than 7 days gets 0.5x and one older than 90 days gets 1.5x. The effective limit for a request is always in the `RateLimit-Limit` header, so read that instead of hard-coding the numbers above.
+
+### Self-hosted configuration
+
+| Variable | Default | Effect |
+|---|---|---|
+| `RATE_LIMIT_WINDOW_MS` | `60000` | Window length for the per-IP and per-key limits, in milliseconds |
+| `IP_RATE_LIMIT_MAX` | `300` | Base per-IP limit |
+| `API_KEY_FREE_TIER_LIMIT` | `60` | `free` tier quota |
+| `API_KEY_RATE_LIMIT_MAX` | | Older name for the `free` quota. Used only when `API_KEY_FREE_TIER_LIMIT` is not set |
+| `API_KEY_PRO_TIER_LIMIT` | `600` | `pro` tier quota |
+| `REDIS_URL` | | Shares the counters across every API instance. Without it each process counts on its own |
+
+With `REDIS_URL` set, a Redis outage does not open the API or block it: each instance falls back to counting in memory until Redis is reachable again.
+
+## Response headers
+
+Every response from a limited route carries these headers, including successful ones:
+
+| Header | Meaning |
+|---|---|
+| `RateLimit-Limit` | Requests allowed in the window for this client |
+| `RateLimit-Remaining` | Requests left in the current window |
+| `RateLimit-Reset` | Seconds until the oldest counted request leaves the window, which is when `Remaining` next goes up |
+| `RateLimit-Policy` | `<limit>;w=<window seconds>`, for example `60;w=60` |
+| `X-RateLimit-Limit` | Same as `RateLimit-Limit` |
+| `X-RateLimit-Remaining` | Same as `RateLimit-Remaining` |
+| `X-RateLimit-Reset` | Unix time in seconds at which `Remaining` next goes up |
+
+Both limits set these headers. When a request passes both, the per-key values are the ones you see, because that limit runs last.
+
+## The 429 response
+
+A request over either limit gets `429 Too Many Requests` with a `Retry-After` header (seconds, at least `1`) and this body:
+
+```json
+{
+  "error": "API key rate limit exceeded, please retry later",
+  "code": "rate_limit_exceeded",
+  "limit": 60,
+  "remaining": 0,
+  "retry_after": 12,
+  "reset_at": "2026-12-07T10:00:12.000Z",
+  "tier": "free"
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `error` | string | Human-readable message. `Too many requests, please retry later` for the per-IP limit |
+| `code` | string | Always `rate_limit_exceeded` |
+| `limit` | integer | The effective limit that was exceeded |
+| `remaining` | integer | Always `0` |
+| `retry_after` | integer | Seconds to wait. Same value as the `Retry-After` header |
+| `reset_at` | string | ISO 8601 time at which a request slot frees up |
+| `tier` | string | `free` or `pro`. Only present when the per-API-key limit was exceeded |
+
+A rejected request is not counted against the window.
+
+## Retrying
+
+Wait for `Retry-After` seconds, then retry. Do not retry in a tight loop: on the per-IP limit, repeated violations lower that IP's allowance.
+
+```ts
+async function orbitFetch(url: string, init: RequestInit, maxAttempts = 5): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(url, init);
+    if (res.status !== 429 || attempt >= maxAttempts) return res;
+
+    const retryAfter = Number(res.headers.get("Retry-After")) || 1;
+    // Add jitter so many workers do not retry at the same moment
+    const delayMs = retryAfter * 1000 + Math.random() * 250;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+}
+
+const res = await orbitFetch("http://localhost:3001/trigger-pull", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.ORBIT_API_KEY}`,
+    "Content-Type": "application/json",
+    "Idempotency-Key": `pull-${subscriptionId}-2026-12`,
+  },
+  body: JSON.stringify({ subscription_id: subscriptionId }),
+});
+```
+
+Send an [`Idempotency-Key`](/api-reference/idempotency) on billing requests you retry, so a request that did reach the server is not run twice.
+
+To stay under the limit in the first place, watch `RateLimit-Remaining` and slow down before it reaches `0`.

@@ -1,1 +1,1 @@
-{ "pages": ["overview", "create-vault", "get-vault", "pull-funds", "cancel-vault", "batch-disburse", "events", "errors"] }
+{ "pages": ["overview", "create-vault", "get-vault", "pull-funds", "cancel-vault", "batch-disburse", "register-plan", "deactivate-plan", "get-plan", "create-vault-from-plan", "events", "errors"] }

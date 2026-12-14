@@ -19,11 +19,49 @@ Some errors add a machine-readable `code`, for example `rate_limit_exceeded` or 
 | `403` | `merchant_id` does not match the API key, or a `test` key tried to create a `live` key | No |
 | `404` | Plan, subscription, merchant or API key not found | No |
 | `409` | A billing operation for the subscription is already running, an `Idempotency-Key` is still in progress, a fiat rate moved past the slippage tolerance, the wallet is already subscribed to the plan, or a coupon's redemption limit is reached | Billing and idempotency conflicts: yes, after a short wait. The others: no |
-| `422` | An `Idempotency-Key` was reused with a different request | No. Use a new key |
-| `429` | Rate limit exceeded. See [Rate limits](/api-reference/authentication#rate-limits) | Yes, after `Retry-After` seconds |
+| `422` | An `Idempotency-Key` was reused with a different request. See [Idempotency errors](#idempotency-errors) | No. Use a new key |
+| `429` | Rate limit exceeded. See [Rate limits](/api-reference/rate-limits) | Yes, after `Retry-After` seconds |
 | `500` | Server misconfiguration, database error, or Soroban simulation or submission failed. The message is passed through | Depends on the message |
 | `502` | The pull transaction failed on-chain (`/submit-pull`) | Depends on the cause. See [contract errors](/contracts/errors) |
 | `503` | The primary database is unavailable, or no exchange rate is available for a fiat plan | Yes, later |
+
+## Rate limit errors
+
+A `429` always has `code: "rate_limit_exceeded"` and a `Retry-After` header:
+
+```json
+{
+  "error": "API key rate limit exceeded, please retry later",
+  "code": "rate_limit_exceeded",
+  "limit": 60,
+  "remaining": 0,
+  "retry_after": 12,
+  "reset_at": "2026-12-07T10:00:12.000Z",
+  "tier": "free"
+}
+```
+
+| `error` | Limit | Notes |
+|---|---|---|
+| `API key rate limit exceeded, please retry later` | Per API key | Includes `tier` (`free` or `pro`) |
+| `Too many requests, please retry later` | Per IP | No `tier` |
+
+Wait `retry_after` seconds before retrying. See [Rate limits](/api-reference/rate-limits).
+
+## Idempotency errors
+
+Returned only when the request sends an [`Idempotency-Key`](/api-reference/idempotency) header.
+
+| Status | Message | Cause | Retry? |
+|---|---|---|---|
+| `400` | `Idempotency-Key header must be between 1 and 255 characters` | The header is empty after trimming, or too long | No. Fix the key |
+| `409` | `A request with this Idempotency-Key is already in progress; retry later` | The first request with this key is still running. Sent with `Retry-After: 1` | Yes, with the same key and body |
+| `422` | `Idempotency-Key has already been used with a different request` | The key was used before with a different path or body | No. Use a new key |
+| `404` | `Merchant not found` | The merchant the key is scoped to no longer exists | No |
+
+A retry of a request that already finished is not an error: it returns the stored response with the header `Idempotent-Replayed: true`, even if that stored response was itself an error.
+
+The billing lock `409` (`A billing operation for this subscription is already in progress`, `Retry-After: 5`) is not an idempotency error, but it does release the key, so retrying with the same key runs the pull again.
 
 ## Validation errors
 

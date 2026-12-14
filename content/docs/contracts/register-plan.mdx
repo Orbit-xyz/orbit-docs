@@ -1,0 +1,90 @@
+---
+title: "register_plan"
+description: "Publish a plan's billing terms in the contract's on-chain catalog, under merchant authority."
+---
+
+```rust
+pub fn register_plan(
+    env: Env,
+    merchant: Address,
+    plan_id: String,
+    token: Address,
+    amount_per_interval: i128,
+    interval_seconds: u64,
+    name: String,
+)
+```
+
+**Auth:** `merchant.require_auth()`
+
+<Note>
+  **Preview.** The plan catalog is in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. It becomes callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try it today.
+</Note>
+
+## Parameters
+
+<ParamField path="merchant" type="Address" required>
+  The merchant that owns the plan and receives every pull from vaults created from it. Must sign.
+</ParamField>
+
+<ParamField path="plan_id" type="String" required>
+  Your identifier for the plan. It is unique across the whole contract, not per merchant, so prefix it with something you own (for example `acme-pro-monthly`).
+</ParamField>
+
+<ParamField path="token" type="Address" required>
+  SEP-41 token contract the plan bills in, for example the USDC SAC.
+</ParamField>
+
+<ParamField path="amount_per_interval" type="i128" required>
+  Raw units pulled each cycle. `290000000` = 29 USDC. Must be greater than zero.
+</ParamField>
+
+<ParamField path="interval_seconds" type="u64" required>
+  Minimum ledger-time gap between pulls. Must be greater than zero.
+</ParamField>
+
+<ParamField path="name" type="String" required>
+  Display name, for example `Pro Monthly`. Not validated.
+</ParamField>
+
+## Effects
+
+1. Writes `PlanData { merchant, token, amount_per_interval, interval_seconds, name, is_active: true }` under `PlanKey { plan_id }` in persistent storage. See [`get_plan`](/contracts/get-plan#returns) for the fields.
+2. Emits `plan_registered`. Topics: `("plan_registered", merchant, plan_id)`. Data: `(token, amount_per_interval, interval_seconds, name)`.
+3. Extends the TTL of the plan entry and of the contract instance, scaled to `interval_seconds`.
+
+### Registering the same `plan_id` again
+
+Only the merchant that already owns `plan_id` can register it again. The call replaces every field with the new values and sets `is_active` back to `true`, so it is also how you reactivate a [deactivated](/contracts/deactivate-plan) plan.
+
+Re-registering changes the terms for **new** vaults only. Vaults already created from the plan keep the terms they copied when they were created.
+
+## Errors
+
+All checks run after `merchant.require_auth()` and before anything is written.
+
+| Message | Cause | Fix |
+|---|---|---|
+| `amount_per_interval must be positive` | `amount_per_interval <= 0` | Pass an amount greater than zero, in raw token units |
+| `interval_seconds must be greater than zero` | `interval_seconds == 0` | Pass an interval of at least 1 second |
+| `Plan ID is already registered by another merchant` | `plan_id` belongs to a different merchant | Choose another `plan_id` |
+
+## Example
+
+```bash
+stellar contract invoke --id $ORBIT --source merchant --network testnet -- \
+  register_plan \
+  --merchant $MERCHANT \
+  --plan_id acme-pro-monthly \
+  --token $TOKEN \
+  --amount_per_interval 290000000 \
+  --interval_seconds 2592000 \
+  --name "Pro Monthly"
+```
+
+Subscribers can now open a vault with [`create_vault_from_plan`](/contracts/create-vault-from-plan) and `--plan_id acme-pro-monthly`.
+
+## Related
+
+- [Plans](/subscriptions/plans#on-chain-plans): when to use an on-chain plan instead of a backend plan
+- [`deactivate_plan`](/contracts/deactivate-plan), [`get_plan`](/contracts/get-plan), [`create_vault_from_plan`](/contracts/create-vault-from-plan)

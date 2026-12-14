@@ -1,0 +1,208 @@
+---
+title: "Monitoring"
+description: "Liveness and readiness probes, Prometheus metrics and alerts for a self-hosted Orbit backend."
+---
+
+The Orbit backend (`apps/backend`) exposes three operational endpoints. None of them needs an API key.
+
+| Endpoint | Use it for | Auth |
+|---|---|---|
+| [`GET /health/live`](#liveness-health-live) | Liveness probe: restart the process if it fails | None |
+| [`GET /health/ready`](#readiness-health-ready) | Readiness probe: send traffic only when it passes | None |
+| [`GET /metrics`](#metrics) | Prometheus scraping | `METRICS_TOKEN` |
+
+## Liveness: `/health/live`
+
+Returns `200` as long as the process is up and the HTTP server answers:
+
+```json
+{ "live": true }
+```
+
+It checks nothing else: not the database, not Soroban RPC. Use it as a liveness probe only, so a slow dependency does not make your orchestrator restart healthy processes.
+
+## Readiness: `/health/ready`
+
+Returns the health of the **ledger indexer**, the background worker that reads Orbit contract events from Soroban RPC into the database. The indexer runs only when the database is configured and `INDEXER_START_LEDGER` is set.
+
+Each request does two things:
+
+1. Reads the last processed ledger from the `ledger_checkpoints` table, which checks the database.
+2. Calls `getLatestLedger` on Soroban RPC (`SOROBAN_RPC_URL`), which checks the RPC.
+
+It returns `200` only when all of these hold:
+
+- both calls succeed
+- the indexer is at most **20 ledgers** behind the network (about 100 seconds)
+- the saved checkpoint is not ahead of the RPC
+- the last indexing run did not fail
+
+```json
+{
+  "ready": true,
+  "last_processed_ledger_sequence": 1284311,
+  "latest_ledger": 1284315,
+  "ledger_lag": 4,
+  "warning": null
+}
+```
+
+Otherwise it returns `503`, with the reason in `warning`:
+
+```json
+{
+  "ready": false,
+  "last_processed_ledger_sequence": 1284100,
+  "latest_ledger": 1284315,
+  "ledger_lag": 215,
+  "warning": "Indexer is more than 20 ledgers behind"
+}
+```
+
+| `503` body | Meaning |
+|---|---|
+| `{ "ready": false, "checks": { "ledger_indexer": "missing" } }` | The indexer is not running. Set `INDEXER_START_LEDGER` and the database variables |
+| `warning: "Indexer is more than 20 ledgers behind"` | The indexer is catching up, or stuck |
+| `warning: "RPC is behind the saved checkpoint"` | The RPC node is lagging or you switched to another network |
+| `warning` with any other message, `ledger_lag: null` | The database or RPC call failed. The message is the error |
+| `warning` with an indexing error | The last indexing run failed, for example `Saved checkpoint is outside RPC retention; archival backfill required` |
+
+<Note>
+  Readiness fails on every instance when the indexer is not configured. If you run the API without the indexer, use `/health/live` for both probes.
+</Note>
+
+### Kubernetes example
+
+```yaml
+livenessProbe:
+  httpGet: { path: /health/live, port: 3001 }
+  periodSeconds: 10
+  failureThreshold: 3
+readinessProbe:
+  httpGet: { path: /health/ready, port: 3001 }
+  periodSeconds: 15
+  failureThreshold: 4
+```
+
+## Metrics
+
+`GET /metrics` returns every metric in the Prometheus text exposition format.
+
+### Authentication
+
+The endpoint is closed unless `METRICS_TOKEN` is set on the server. Send the token in either header:
+
+```bash
+curl -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:3001/metrics
+# or
+curl -H "X-Metrics-Token: $METRICS_TOKEN" http://localhost:3001/metrics
+```
+
+| Status | Body | Cause |
+|---|---|---|
+| `403` | `Metrics endpoint disabled: METRICS_TOKEN is not configured` | `METRICS_TOKEN` is not set on the server |
+| `401` | `Missing metrics token` | No token sent. Includes `WWW-Authenticate: Bearer realm="orbit-metrics"` |
+| `403` | `Invalid metrics token` | The token does not match |
+
+Use a long random value, for example `openssl rand -hex 32`, and keep `/metrics` off the public internet where you can.
+
+### Pull metrics
+
+These are the main metrics for billing health. A pull is recorded when the backend confirms (or gives up confirming) a pull transaction, whether it came from `/submit-pull` or the relayer.
+
+| Metric | Type | Labels | Meaning |
+|---|---|---|---|
+| `orbit_pull_duration_seconds` | histogram | `status` | Time spent waiting for Soroban to confirm a pull transaction. Buckets: 0.5, 1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120 seconds |
+| `orbit_pull_total` | counter | `status` | Pull transactions by outcome |
+| `orbit_failed_pulls` | gauge | | Subscriptions currently in `past_due`. Read from the database on each scrape |
+| `orbit_subscriptions` | gauge | `state` | Subscriptions by state. Currently reports `state="active"`. Read on each scrape |
+
+`status` on the pull metrics is one of:
+
+| `status` | Meaning |
+|---|---|
+| `success` | The transaction succeeded on-chain |
+| `failed` | The transaction failed on-chain |
+| `timeout` | Confirmation polling gave up before a result. The outcome is unknown |
+
+### Other metrics
+
+| Metric | Type | Labels | Meaning |
+|---|---|---|---|
+| `orbit_http_request_duration_seconds` | histogram | `method`, `route`, `status` | Latency of every HTTP request |
+| `orbit_soroban_rpc_duration_seconds` | histogram | `method`, `status` | Soroban RPC call latency |
+| `orbit_webhook_delivery_total` | counter | `outcome` | Webhook delivery attempts: `success`, `failed`, or `dead_lettered` when a delivery moves to the dead-letter queue |
+| `orbit_db_pool_active` | gauge | | Checked-out Postgres connections across the backend's pools |
+| `webhook_ssl_valid_count` | gauge | | Merchant webhook endpoints with a valid, unexpired TLS certificate |
+| `webhook_ssl_expiring_soon_count` | gauge | | Merchant webhook endpoints whose certificate expires soon or is invalid |
+
+The standard Node.js process metrics are also exported with the `orbit_` prefix, for example `orbit_process_cpu_seconds_total`, `orbit_process_resident_memory_bytes` and `orbit_nodejs_eventloop_lag_seconds`.
+
+<Note>
+  Counters and histograms are kept per process and reset on restart. With several API instances, scrape each one and aggregate in Prometheus with `sum by (...)`. `orbit_failed_pulls` and `orbit_subscriptions` are read from the shared database, so every instance reports the same value: use `max`, not `sum`.
+</Note>
+
+## Prometheus scrape config
+
+Store the token in a file readable by Prometheus, then:
+
+```yaml
+scrape_configs:
+  - job_name: orbit-backend
+    metrics_path: /metrics
+    scheme: http            # https if the backend is behind TLS
+    scrape_interval: 30s
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/orbit_metrics_token
+    static_configs:
+      - targets:
+          - orbit-api-1:3001
+          - orbit-api-2:3001
+```
+
+Each scrape runs two `count` queries against the `subscriptions` table for the gauges above, so a `scrape_interval` of 15 seconds or more is plenty.
+
+## Example alerts
+
+```yaml
+groups:
+  - name: orbit
+    rules:
+      - alert: OrbitPullFailureRateHigh
+        expr: |
+          sum(rate(orbit_pull_total{status=~"failed|timeout"}[15m]))
+            / sum(rate(orbit_pull_total[15m])) > 0.1
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: More than 10% of Orbit pulls are failing or timing out
+
+      - alert: OrbitPullConfirmationSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(orbit_pull_duration_seconds_bucket[15m]))) > 60
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: p95 pull confirmation time is above 60 seconds
+
+      - alert: OrbitPastDueGrowing
+        expr: max(orbit_failed_pulls) - max(orbit_failed_pulls offset 1h) > 10
+        labels: { severity: warning }
+        annotations:
+          summary: More than 10 subscriptions went past due in the last hour
+
+      - alert: OrbitWebhooksDeadLettered
+        expr: sum(increase(orbit_webhook_delivery_total{outcome="dead_lettered"}[1h])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: Webhook deliveries are moving to the dead-letter queue
+
+      - alert: OrbitBackendDown
+        expr: up{job="orbit-backend"} == 0
+        for: 2m
+        labels: { severity: critical }
+```
+
+Tune the thresholds to your volume. A `timeout` is not a failure on-chain: check the transaction before you retry a pull. See [Errors](/api-reference/errors).

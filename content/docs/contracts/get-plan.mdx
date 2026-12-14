@@ -1,0 +1,74 @@
+---
+title: "get_plan"
+description: "Read a plan from the on-chain catalog. Read-only."
+---
+
+```rust
+pub fn get_plan(env: Env, plan_id: String) -> Option<PlanData>
+```
+
+**Auth:** none. Anyone can call it.
+
+<Note>
+  **Preview.** The plan catalog is in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. It becomes callable there after the next redeploy.
+</Note>
+
+## Parameters
+
+<ParamField path="plan_id" type="String" required>
+  The ID the plan was registered under.
+</ParamField>
+
+## Returns
+
+`Some(PlanData)` if a plan is registered under `plan_id`, otherwise `None`. It does not panic for a missing plan.
+
+```rust
+pub struct PlanData {
+    pub merchant: Address,
+    pub token: Address,
+    pub amount_per_interval: i128,
+    pub interval_seconds: u64,
+    pub name: String,
+    pub is_active: bool,
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `merchant` | The merchant that registered the plan. It owns the plan and receives the pulls from vaults created from it |
+| `token` | SEP-41 token the plan bills in |
+| `amount_per_interval` | Raw units pulled each cycle. `290000000` = 29 USDC |
+| `interval_seconds` | Minimum ledger-time gap between pulls |
+| `name` | Display name passed to `register_plan` |
+| `is_active` | `true` after `register_plan`, `false` after `deactivate_plan`. Only active plans accept `create_vault_from_plan` |
+
+A deactivated plan is still returned, with `is_active: false`.
+
+## Effects
+
+None. It reads one persistent entry and writes nothing. It does not extend the plan's TTL.
+
+## Example
+
+Because this call is read-only, the CLI simulates it and prints the result without submitting a transaction.
+
+```bash
+stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
+  get_plan --plan_id acme-pro-monthly
+```
+
+```json
+{
+  "merchant": "GBMR...7QXA",
+  "token": "CDLZ...CYSC",
+  "amount_per_interval": "290000000",
+  "interval_seconds": 2592000,
+  "name": "Pro Monthly",
+  "is_active": true
+}
+```
+
+An unknown `plan_id` prints `null`.
+
+Use `get_plan` before asking a subscriber to sign [`create_vault_from_plan`](/contracts/create-vault-from-plan), so your checkout shows the exact terms the vault will get.

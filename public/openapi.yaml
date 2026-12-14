@@ -15,6 +15,10 @@ tags:
   - name: Subscriptions
   - name: Billing
   - name: API keys
+  - name: Development
+    description: Testnet and local development only. Not registered when NODE_ENV=production.
+  - name: Operations
+    description: Health probes and Prometheus metrics for self-hosted deployments.
 paths:
   /plans:
     post:
@@ -69,6 +73,9 @@ paths:
       responses:
         '201':
           description: Plan created
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
           content:
             application/json:
               schema:
@@ -85,6 +92,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/MerchantMismatch'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -126,6 +135,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/PlanNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/ServerError'
   /subscriptions:
@@ -136,6 +147,8 @@ paths:
         Records a subscription after the subscriber has completed `approve` and
         `create_vault` on-chain. Sets `next_billing_date` to now so the first
         cycle can be pulled right away. A wallet can subscribe to a plan only once.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -163,6 +176,9 @@ paths:
       responses:
         '201':
           description: Subscription created
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
           content:
             application/json:
               schema:
@@ -178,13 +194,20 @@ paths:
         '404':
           $ref: '#/components/responses/PlanNotFound'
         '409':
-          description: This wallet is already subscribed to this plan, or the coupon's redemption limit is reached
+          description: >
+            This wallet is already subscribed to this plan, the coupon's
+            redemption limit is reached, or a request with the same
+            `Idempotency-Key` is still running (sent with `Retry-After: 1`)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
                 error: This wallet is already subscribed to this plan
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/ServerError'
   /subscribers:
@@ -299,6 +322,8 @@ paths:
           $ref: '#/components/responses/SubscriptionNotFound'
         '409':
           $ref: '#/components/responses/BillingConflict'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -388,6 +413,8 @@ paths:
           $ref: '#/components/responses/SubscriptionNotFound'
         '409':
           $ref: '#/components/responses/BillingConflict'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -460,6 +487,8 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: Live API keys can only be created with a live API key
+        '429':
+          $ref: '#/components/responses/RateLimited'
     get:
       tags: [API keys]
       summary: List API keys
@@ -480,6 +509,8 @@ paths:
                       $ref: '#/components/schemas/ApiKey'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /api-keys/{id}:
     delete:
       tags: [API keys]
@@ -518,22 +549,258 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: API key not found or already revoked
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/dev/fund:
+    post:
+      tags: [Development]
+      summary: Fund a dev wallet on testnet
+      description: >
+        Testnet and local development only. Funds an account through Friendbot
+        and, when it can sign, adds a trustline to testnet USDC. The route is
+        not registered when `NODE_ENV=production` and answers `404` there; it
+        answers `403` when `STELLAR_NETWORK_PASSPHRASE` is not the testnet
+        passphrase. No API key. Only the per-IP rate limit applies. With an
+        empty body a new keypair is generated and its secret is returned.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            example: {}
+            schema:
+              type: object
+              properties:
+                public_key:
+                  type: string
+                  pattern: '^G[A-Z2-7]{55}$'
+                  description: Account to fund. Without `secret_key` the trustline is skipped.
+                secret_key:
+                  type: string
+                  description: Testnet secret seed (S...). Signs the USDC trustline. Must match `public_key` if both are sent.
+                trustline:
+                  type: boolean
+                  default: true
+                  description: Add a trustline to testnet USDC.
+      responses:
+        '200':
+          description: Account funded (or already funded)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  public_key:
+                    type: string
+                  secret_key:
+                    type: string
+                    description: Only present when this call generated the keypair.
+                  funding:
+                    type: object
+                    properties:
+                      funded:
+                        type: boolean
+                      alreadyFunded:
+                        type: boolean
+                      hash:
+                        type: [string, 'null']
+                      attempts:
+                        type: integer
+                  trustline:
+                    type: object
+                    description: '`{ created, alreadyExists, hash, asset }`, or `{ skipped: true, reason }`.'
+                    properties:
+                      created:
+                        type: boolean
+                      alreadyExists:
+                        type: boolean
+                      hash:
+                        type: [string, 'null']
+                      asset:
+                        type: string
+                        example: USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5
+                      skipped:
+                        type: boolean
+                      reason:
+                        type: string
+        '400':
+          description: '`invalid_public_key`, `invalid_secret_key`, `key_mismatch`, or a field with the wrong type'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+              example:
+                error: public_key does not match secret_key
+                code: key_mismatch
+        '403':
+          description: The server is not configured for the Stellar testnet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+              example:
+                error: Dev funding is only available on the Stellar testnet
+                code: not_testnet
+        '404':
+          description: The server runs in production (`Not found`), or the USDC asset does not exist (`asset_not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          description: '`friendbot_rejected`, `friendbot_unavailable` (after 4 attempts) or `dev_funding_failed`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /health/live:
+    get:
+      tags: [Operations]
+      summary: Liveness probe
+      description: Returns 200 while the process is serving HTTP. Checks no dependencies.
+      responses:
+        '200':
+          description: Process is up
+          content:
+            application/json:
+              example:
+                live: true
+  /health/ready:
+    get:
+      tags: [Operations]
+      summary: Readiness probe
+      description: >
+        Reports the ledger indexer's health. Reads the saved checkpoint from the
+        database and the latest ledger from Soroban RPC. Ready when both succeed,
+        the indexer is at most 20 ledgers behind and its last run did not fail.
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+        '503':
+          description: Not ready, or the ledger indexer is not configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+              examples:
+                lagging:
+                  value:
+                    ready: false
+                    last_processed_ledger_sequence: 1284100
+                    latest_ledger: 1284315
+                    ledger_lag: 215
+                    warning: Indexer is more than 20 ledgers behind
+                missing:
+                  value:
+                    ready: false
+                    checks:
+                      ledger_indexer: missing
+  /metrics:
+    get:
+      tags: [Operations]
+      summary: Prometheus metrics
+      description: >
+        Prometheus text exposition format. Requires `METRICS_TOKEN`, sent as
+        `Authorization: Bearer <token>` or `X-Metrics-Token`. Closed (403) when
+        `METRICS_TOKEN` is not configured.
+      security:
+        - metricsToken: []
+        - metricsTokenHeader: []
+      responses:
+        '200':
+          description: Metrics
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                # HELP orbit_pull_total Pull transactions by confirmation outcome
+                # TYPE orbit_pull_total counter
+                orbit_pull_total{status="success"} 42
+        '401':
+          description: No token sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Missing metrics token
+        '403':
+          description: Wrong token, or METRICS_TOKEN is not configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Invalid metrics token
 components:
   securitySchemes:
     apiKey:
       type: http
       scheme: bearer
       description: An Orbit API key, `orb_test_...` or `orb_live_...`.
+    metricsToken:
+      type: http
+      scheme: bearer
+      description: The server's `METRICS_TOKEN`.
+    metricsTokenHeader:
+      type: apiKey
+      in: header
+      name: X-Metrics-Token
+      description: The server's `METRICS_TOKEN`, as an alternative header.
   parameters:
     IdempotencyKey:
       name: Idempotency-Key
       in: header
       required: false
-      description: Retry safely. The same key and body run at most once within 24 hours.
+      description: >
+        Retry safely. Keys are scoped to the merchant and kept for 24 hours
+        (`IDEMPOTENCY_KEY_TTL_SECONDS`). The same key with the same path and
+        body runs at most once: a retry after it finished replays the stored
+        response with `Idempotent-Replayed: true`, a retry while it is still
+        running gets `409`, and the same key with a different path or body
+        gets `422`. A key that is empty after trimming or longer than 255
+        characters gets `400`. See /api-reference/idempotency.
       schema:
         type: string
         minLength: 1
         maxLength: 255
+      example: create-pro-monthly-2026-12
+  headers:
+    RateLimitLimit:
+      description: Requests allowed per window (IETF draft header). `X-RateLimit-Limit` carries the same value.
+      schema:
+        type: integer
+    RateLimitRemaining:
+      description: Requests left in the current window. `X-RateLimit-Remaining` carries the same value.
+      schema:
+        type: integer
+    RateLimitReset:
+      description: Seconds until the oldest counted request leaves the window.
+      schema:
+        type: integer
+    XRateLimitReset:
+      description: Unix time in seconds at which `Remaining` next increases.
+      schema:
+        type: integer
+    RateLimitPolicy:
+      description: '`<limit>;w=<window seconds>`, for example `60;w=60`.'
+      schema:
+        type: string
+    RetryAfter:
+      description: Seconds to wait before retrying.
+      schema:
+        type: integer
+    IdempotentReplayed:
+      description: '`true` when the response is a stored replay of an earlier request with the same `Idempotency-Key`.'
+      schema:
+        type: string
+        enum: ['true']
   schemas:
     ApiKey:
       type: object
@@ -606,6 +873,30 @@ components:
       properties:
         error:
           type: string
+    CodedError:
+      type: object
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+    Readiness:
+      type: object
+      properties:
+        ready:
+          type: boolean
+        last_processed_ledger_sequence:
+          type: integer
+        latest_ledger:
+          type: integer
+        ledger_lag:
+          type: [integer, 'null']
+        warning:
+          type: [string, 'null']
+        checks:
+          type: object
+          additionalProperties:
+            type: string
   responses:
     Unauthorized:
       description: Missing, malformed or revoked API key, or a bad request signature
@@ -624,17 +915,45 @@ components:
           example:
             error: merchant_id does not match the authenticated API key
     RateLimited:
-      description: Rate limit exceeded. Retry after the `Retry-After` header.
+      description: >
+        Rate limit exceeded, either the per-IP limit or the API key's tier
+        limit. Retry after the `Retry-After` header. See /api-reference/rate-limits.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimitLimit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimitRemaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimitReset'
+        RateLimit-Policy:
+          $ref: '#/components/headers/RateLimitPolicy'
+        X-RateLimit-Limit:
+          $ref: '#/components/headers/RateLimitLimit'
+        X-RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimitRemaining'
+        X-RateLimit-Reset:
+          $ref: '#/components/headers/XRateLimitReset'
       content:
         application/json:
+          example:
+            error: API key rate limit exceeded, please retry later
+            code: rate_limit_exceeded
+            limit: 60
+            remaining: 0
+            retry_after: 12
+            reset_at: '2026-12-07T10:00:12.000Z'
+            tier: free
           schema:
             type: object
+            required: [error, code, limit, remaining, retry_after, reset_at]
             properties:
               error:
                 type: string
               code:
                 type: string
-                example: rate_limit_exceeded
+                enum: [rate_limit_exceeded]
               limit:
                 type: integer
               remaining:
@@ -647,6 +966,15 @@ components:
               tier:
                 type: string
                 enum: [free, pro]
+                description: Only present when the per-API-key limit was exceeded.
+    IdempotencyKeyReused:
+      description: The `Idempotency-Key` was already used with a different path or body.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Idempotency-Key has already been used with a different request
     SubscriptionNotFound:
       description: No subscription with this id for the API key's merchant
       content:
@@ -657,8 +985,13 @@ components:
             error: Subscription not found
     BillingConflict:
       description: >
-        Another billing operation for this subscription is in progress, or the
-        subscription has promo terms that are not verified on-chain.
+        Another billing operation for this subscription is in progress, a
+        request with the same `Idempotency-Key` is still running, or the
+        subscription has promo terms that are not verified on-chain. The first
+        two send `Retry-After`.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
       content:
         application/json:
           schema:

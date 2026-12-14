@@ -1,0 +1,55 @@
+---
+title: "create_vault_from_plan"
+description: "Open a vault with terms read from the on-chain plan catalog instead of passed by the caller."
+---
+
+```rust
+pub fn create_vault_from_plan(env: Env, user: Address, plan_id: String)
+```
+
+**Auth:** `user.require_auth()`
+
+<Note>
+  **Preview.** The plan catalog is in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. It becomes callable there after the next redeploy.
+</Note>
+
+The subscriber passes only a plan ID. The merchant, token, amount and interval come from the plan stored by [`register_plan`](/contracts/register-plan), so the subscriber does not have to trust terms supplied by a backend or checkout page.
+
+## Parameters
+
+<ParamField path="user" type="Address" required>
+  The subscriber. Must sign. This is the account tokens are pulled from.
+</ParamField>
+
+<ParamField path="plan_id" type="String" required>
+  An active plan in the on-chain catalog.
+</ParamField>
+
+## Effects
+
+1. Reads the plan and checks that it is active.
+2. Writes a vault for `(user, plan.merchant)` with the plan's `token`, `amount_per_interval` and `interval_seconds`, the default 3-day grace period, no trial, no setup fee, and no expiration or lifetime cap.
+3. Overwrites any vault that already exists for the same `(user, merchant)` pair, exactly like [`create_vault`](/contracts/create-vault).
+4. Emits `vault_created` with the same topics and data as `create_vault`. See [Events](/contracts/events).
+
+The vault keeps a copy of the terms. It does not store `plan_id` and is not linked to the plan afterwards: re-registering or [deactivating](/contracts/deactivate-plan) the plan does not change it.
+
+## Errors
+
+| Message | Cause | Fix |
+|---|---|---|
+| `Plan does not exist` | No plan is registered under `plan_id` | Check the ID with [`get_plan`](/contracts/get-plan) |
+| `Plan is not active` | The merchant deactivated the plan | Ask the merchant for an active plan |
+
+## Preconditions for later pulls
+
+Like `create_vault`, this call does **not** check the allowance. Every pull fails until the user calls `approve` on the plan's token with Orbit as the spender.
+
+## Example
+
+```bash
+stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
+  create_vault_from_plan --user $SUBSCRIBER --plan_id acme-pro-monthly
+```
+
+Then read the result with [`get_vault`](/contracts/get-vault), passing the plan's `merchant`.

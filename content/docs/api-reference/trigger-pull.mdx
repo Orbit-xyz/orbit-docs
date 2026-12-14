@@ -11,7 +11,7 @@ Billing a cycle takes two calls, and the merchant's secret key never leaves thei
 2. The merchant **signs it in their wallet** (Freighter, a hardware wallet, or a KMS).
 3. **[`POST /submit-pull`](/api-reference/submit-pull)** checks the signed transaction, submits it and waits for confirmation.
 
-Requires an [API key](/api-reference/authentication). Accepts an optional [request signature](/api-reference/authentication#request-signing) and [`Idempotency-Key`](/api-reference/authentication#idempotency).
+Requires an [API key](/api-reference/authentication). Accepts an optional [request signature](/api-reference/authentication#request-signing) and [`Idempotency-Key`](/api-reference/idempotency).
 
 ## Body
 
@@ -83,7 +83,7 @@ Sign and submit promptly. The transaction has a 30 second timeout, so prepare a 
 | `401` | Missing or invalid API key, or a bad request signature. See [Authentication](/api-reference/authentication) |
 | `404` | No subscription with this id for your merchant |
 | `409` | Another billing operation for this subscription is in progress, the subscription has a promo whose on-chain terms are not verified, or (fiat plans) the rate moved past the slippage tolerance |
-| `429` | [Rate limit](/api-reference/authentication#rate-limits) exceeded |
+| `429` | [Rate limit](/api-reference/rate-limits) exceeded |
 | `500` | Simulation failed, or the server is missing `ORBIT_CONTRACT_ID`. See [contract errors](/contracts/errors) |
 | `503` | (Fiat plans) no exchange rate is available |
 

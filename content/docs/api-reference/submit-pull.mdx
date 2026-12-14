@@ -7,7 +7,7 @@ description: "POST /submit-pull verifies a merchant-signed pull_funds transactio
 
 Second step of billing a cycle. Send the transaction from [`POST /trigger-pull`](/api-reference/trigger-pull) after the merchant has signed it.
 
-Requires an [API key](/api-reference/authentication). Accepts an optional [request signature](/api-reference/authentication#request-signing) and [`Idempotency-Key`](/api-reference/authentication#idempotency).
+Requires an [API key](/api-reference/authentication). Accepts an optional [request signature](/api-reference/authentication#request-signing) and [`Idempotency-Key`](/api-reference/idempotency).
 
 ## Body
 
@@ -79,7 +79,7 @@ A polling timeout does not cancel the transaction, and the API does not update `
 | `401` | Missing or invalid API key, bad request signature, the transaction source is not the plan owner, or the merchant signature is missing |
 | `404` | No subscription with this id for your merchant |
 | `409` | Another billing operation for this subscription is in progress, or the subscription has a promo whose on-chain terms are not verified |
-| `429` | [Rate limit](/api-reference/authentication#rate-limits) exceeded |
+| `429` | [Rate limit](/api-reference/rate-limits) exceeded |
 | `500` | Submission was rejected by the network. See [contract errors](/contracts/errors) |
 | `502` | The transaction failed on-chain. The subscription is marked `past_due` |
 
