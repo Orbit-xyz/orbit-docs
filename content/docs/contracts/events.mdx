@@ -15,6 +15,11 @@ Each state-changing entrypoint publishes one event when it succeeds. The first t
 | `funds_pulled` | [`pull_funds`](/contracts/pull-funds) | `(funds_pulled, user, merchant)` | `(amount_per_interval, timestamp)` |
 | `batch_disbursed` | [`batch_disburse`](/contracts/batch-disburse) | `(batch_disbursed, sender)` | `(token, recipient_count, total_amount)` |
 | `vault_cancelled` | [`cancel_vault`](/contracts/cancel-vault) | `(vault_cancelled, user, merchant)` | `()` |
+| `vault_paused` | [`pause_vault`](/contracts/pause-resume-vault) | `(vault_paused, user, merchant)` | `()` |
+| `vault_resumed` | [`resume_vault`](/contracts/pause-resume-vault#resume_vault) | `(vault_resumed, user, merchant)` | `()` |
+| `vault_terms_updated` | [`update_vault_terms`](/contracts/update-vault-terms) | `(vault_terms_updated, user, merchant)` | `(new_amount, new_interval_seconds)` |
+| `merchant_vault_cancelled` | [`merchant_cancel_vault`](/contracts/merchant-cancel-vault) | `(merchant_vault_cancelled, user, merchant)` | `()` |
+| `subscriber_refunded` | [`refund_subscriber`](/contracts/refund-subscriber) | `(subscriber_refunded, merchant, user)` | `(token, refund_amount)` |
 
 ## Fields
 
@@ -57,7 +62,54 @@ One event covers the whole batch. For the amount each recipient received, read t
 | topic 1 | `user` | `Address` | Subscriber who signed the cancellation |
 | topic 2 | `merchant` | `Address` | Merchant whose pull permissions were revoked |
 
-The data payload is empty (`()`). It is published when `cancel_vault` successfully deletes the stored vault.
+The data payload is empty (`()`). It is published when `cancel_vault` successfully deletes the stored vault. A cancellation by the merchant publishes [`merchant_vault_cancelled`](#merchant_vault_cancelled) instead.
+
+### `vault_paused`
+
+| Position | Field | Type | Meaning |
+|---|---|---|---|
+| topic 1 | `user` | `Address` | Subscriber who paused the vault |
+| topic 2 | `merchant` | `Address` | Merchant whose pulls are now blocked |
+
+The data payload is empty (`()`). It is published on every successful `pause_vault`, even if the vault was already paused.
+
+### `vault_resumed`
+
+| Position | Field | Type | Meaning |
+|---|---|---|---|
+| topic 1 | `user` | `Address` | Subscriber who resumed the vault |
+| topic 2 | `merchant` | `Address` | Merchant who can pull again |
+
+The data payload is empty (`()`). The vault's new `last_pull_timestamp` is the ledger timestamp of this event, so the next pull is allowed `interval_seconds` later.
+
+### `vault_terms_updated`
+
+| Position | Field | Type | Meaning |
+|---|---|---|---|
+| topic 1 | `user` | `Address` | Subscriber who changed the terms |
+| topic 2 | `merchant` | `Address` | Merchant the vault pays |
+| data 0 | `new_amount` | `i128` | New raw units per cycle |
+| data 1 | `new_interval_seconds` | `u64` | New minimum gap between pulls |
+
+### `merchant_vault_cancelled`
+
+| Position | Field | Type | Meaning |
+|---|---|---|---|
+| topic 1 | `user` | `Address` | Subscriber whose vault was removed |
+| topic 2 | `merchant` | `Address` | Merchant who signed the cancellation |
+
+The data payload is empty (`()`). The topics are `user` then `merchant`, the reverse of the entrypoint's argument order.
+
+### `subscriber_refunded`
+
+| Position | Field | Type | Meaning |
+|---|---|---|---|
+| topic 1 | `merchant` | `Address` | Merchant who paid the refund |
+| topic 2 | `user` | `Address` | Subscriber who received it |
+| data 0 | `token` | `Address` | Token the refund was paid in |
+| data 1 | `refund_amount` | `i128` | Raw units transferred |
+
+Unlike the vault events, the merchant is the **first** topic here. To filter for a merchant's own refunds, put the merchant address right after the event name, and the `"*"` wildcard last.
 
 ## Only on success
 

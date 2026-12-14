@@ -9,6 +9,10 @@ pub fn cancel_vault(env: Env, user: Address, merchant: Address)
 
 **Auth:** `user.require_auth()`. Only the subscriber can cancel. The merchant cannot call this entrypoint for them.
 
+<Tip>
+  **Merchants:** to end a subscriber's vault from your side, use [`merchant_cancel_vault`](/contracts/merchant-cancel-vault). To give money back, use [`refund_subscriber`](/contracts/refund-subscriber). To stop billing for a while without cancelling, the subscriber can call [`pause_vault`](/contracts/pause-resume-vault).
+</Tip>
+
 <Note>
   **Preview.** `cancel_vault` is in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. It becomes callable there after the next redeploy.
 </Note>
@@ -51,7 +55,7 @@ To start billing the same merchant again, the subscriber runs [`create_vault`](/
 
 | Message | Cause | Fix |
 |---|---|---|
-| `Vault does not exist` | No vault for this `(user, merchant)`, or it was already cancelled | Check with `get_vault` before cancelling |
+| `Vault does not exist` | No vault for this `(user, merchant)`, or it was already cancelled, including by the merchant with `merchant_cancel_vault` | Check with `get_vault` before cancelling |
 | Auth error | `user` did not sign | Sign with the subscriber's key |
 
 See [contract errors](/contracts/errors) for the full list.

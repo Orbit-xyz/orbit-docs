@@ -1,0 +1,130 @@
+---
+title: "update_vault_terms"
+description: "Subscriber changes the amount and interval of an existing vault while keeping its billing history."
+---
+
+```rust
+pub fn update_vault_terms(
+    env: Env,
+    user: Address,
+    merchant: Address,
+    new_amount: i128,
+    new_interval_seconds: u64,
+)
+```
+
+**Auth:** `user.require_auth()`. Only the subscriber signs. The merchant does not have to agree, and cannot call this entrypoint for the subscriber.
+
+<Note>
+  **Preview.** `update_vault_terms` is in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. It becomes callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try it today.
+</Note>
+
+## Parameters
+
+<ParamField path="user" type="Address" required>
+  The subscriber who owns the vault. Must sign.
+</ParamField>
+
+<ParamField path="merchant" type="Address" required>
+  The merchant the vault pays. Together with `user`, it forms the vault key.
+</ParamField>
+
+<ParamField path="new_amount" type="i128" required>
+  New raw units pulled each cycle. `490000000` = 49 USDC. Must be greater than zero.
+</ParamField>
+
+<ParamField path="new_interval_seconds" type="u64" required>
+  New minimum ledger-time gap between pulls, in seconds. Must be greater than zero.
+</ParamField>
+
+## Execution
+
+```rust
+user.require_auth();
+assert!(new_amount > 0, "new_amount must be positive");
+assert!(new_interval_seconds > 0, "new_interval_seconds must be greater than zero");
+
+let mut vault = load_vault(&key).expect("Vault does not exist");
+vault.amount_per_interval = new_amount;
+vault.interval_seconds = new_interval_seconds;
+save_vault(&key, &vault);
+
+env.events().publish(
+    (Symbol::new(&env, "vault_terms_updated"), user, merchant),
+    (new_amount, new_interval_seconds),
+);
+// extend the vault and instance TTL for the new interval
+```
+
+## Effects
+
+- Replaces `amount_per_interval` and `interval_seconds`. Every other field of the vault is kept, including `last_pull_timestamp`, `token`, `is_paused`, `payment_status`, the trial end, the expiration ledger and lifetime cap, `total_pulled_amount` and the loyalty schedule.
+- Publishes a [`vault_terms_updated`](/contracts/events#vault_terms_updated) event.
+- Extends the TTL of the vault entry and the contract instance, using the new interval.
+- Does not move tokens and does not change the token allowance. If the new amount is higher, make sure the allowance still covers the cycles you expect. See [sizing the allowance](/concepts/allowance-vaults#sizing-the-allowance).
+
+## When the next pull is allowed
+
+`last_pull_timestamp` is kept, so the new interval counts from the last pull, not from the update:
+
+```
+last_pull_timestamp == 0  ->  now
+otherwise                 ->  last_pull_timestamp + new_interval_seconds
+```
+
+The next pull charges `new_amount`. A subscriber who shortens the interval right after a pull can make the next pull due at once, and a subscriber who lengthens it pushes the next pull further out.
+
+<Warning>
+  **Lengthening the interval can block pulls for longer than one new interval.** Besides the interval check, `pull_funds` refuses a second pull in the same billing cycle. It numbers cycles from the vault's creation time using the current interval, and compares that number with the cycle of the last pull, which was recorded under the old interval. After a big increase, the new cycle number can be lower than the recorded one, and pulls fail with `Pull already settled in this billing cycle` until it catches up.
+
+  For example, a 30-day vault pulled on days 0, 30 and 60 records cycle 2. If it then changes to a 90-day interval, the interval check allows a pull on day 150, but day 150 is only cycle 1 of the 90-day grid. The next pull succeeds on day 270, when the cycle number reaches 3. To restart the cycle grid as well, run [`create_vault`](/contracts/create-vault) for the pair instead.
+</Warning>
+
+## update_vault_terms or create_vault again
+
+Running [`create_vault`](/contracts/create-vault) for a pair that already has a vault also changes its terms, but it replaces the whole record:
+
+| | `update_vault_terms` | `create_vault` again |
+|---|---|---|
+| Changes | Amount and interval only | Every field, including the token |
+| `last_pull_timestamp` | Kept, so the cadence continues from the last pull | Reset to `0`, so the merchant can pull immediately |
+| Billing cycle grid and pull count | Kept | Restarted from the current ledger time |
+| Pause, grace period, trial, expiry and lifetime cap | Kept | Reset to what the creation call sets. `is_paused` becomes `false` |
+| `total_pulled_amount` and loyalty progress | Kept | Reset to `0` |
+| Swap, escrow and recovery settings | Kept | Cleared |
+| Event | `vault_terms_updated` | `vault_created` |
+
+Use `update_vault_terms` for a plan change in the middle of a subscription. Use `create_vault` when the subscriber is starting over, for example with a different token.
+
+<Warning>
+  Re-running `create_vault` right after a pull lets the merchant pull again at once, because `last_pull_timestamp` goes back to `0`. `update_vault_terms` does not have this effect.
+</Warning>
+
+### update_vault
+
+The contract also has `update_vault(user, merchant, new_amount, new_interval_ledgers)`. It differs from `update_vault_terms` in three ways:
+
+- Both the subscriber **and** the merchant must sign.
+- The interval is given in ledgers and stored as `new_interval_ledgers * 5` seconds.
+- It sets `last_pull_timestamp` to the current ledger time, so the new cycle starts at the update, and it publishes a `v_upd` event.
+
+## Errors
+
+| Message | Cause | Fix |
+|---|---|---|
+| `new_amount must be positive` | `new_amount <= 0` | Pass an amount greater than zero, in raw token units |
+| `new_interval_seconds must be greater than zero` | `new_interval_seconds == 0` | Pass an interval of at least 1 second |
+| `Vault does not exist` | No vault for this `(user, merchant)`, or it was cancelled | Create one with `create_vault` |
+| Auth error | `user` did not sign | Sign with the subscriber's key |
+
+See [contract errors](/contracts/errors) for the full list.
+
+## Example
+
+Move a subscriber from 29 USDC every 30 days to 49 USDC every 30 days:
+
+```bash
+stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
+  update_vault_terms --user $SUBSCRIBER --merchant $MERCHANT \
+  --new_amount 490000000 --new_interval_seconds 2592000
+```
