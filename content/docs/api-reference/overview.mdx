@@ -53,6 +53,10 @@ These are the core endpoints documented so far. The Merchant API has many more (
 |---|---|---|---|
 | `POST` | [`/plans`](/api-reference/create-plan) | API key | Create a plan |
 | `GET` | [`/plans/{id}`](/api-reference/get-plan) | Public | Retrieve a plan for checkout |
+| `POST` | [`/payment-links`](/api-reference/payment-links#create-a-payment-link) | API key | Create a branded payment link for a plan |
+| `GET` | [`/payment-links`](/api-reference/payment-links#list-payment-links) | API key | List the merchant's payment links |
+| `GET` | [`/payment-links/plans`](/api-reference/payment-links#list-plans-for-payment-links) | API key | List plans to build a link from |
+| `GET` | [`/payment-links/{id}`](/api-reference/payment-links#retrieve-a-payment-link) | Public | Retrieve an active payment link for checkout |
 | `POST` | [`/subscriptions`](/api-reference/create-subscription) | Public | Record a subscription after the on-chain handshake |
 | `GET` | [`/subscribers`](/api-reference/list-subscribers) | API key | List a merchant's subscribers |
 | `POST` | [`/trigger-pull`](/api-reference/trigger-pull) | API key | Prepare an unsigned `pull_funds` transaction |

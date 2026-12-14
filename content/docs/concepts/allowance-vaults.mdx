@@ -19,11 +19,23 @@ Tokens only move when both agree.
     Approved --> Active : create_vault
     Active --> Active : pull_funds (interval elapsed)
     Active --> Active : create_vault (terms overwritten, cadence reset)
+    Active --> Active : update_vault_terms (cadence kept)
+    Active --> Paused : pause_vault
+    Paused --> Active : resume_vault (clock restarts at resume)
     Active --> Exhausted : allowance spent or expired
     Active --> Revoked : token.approve(user, orbit, 0, ...)
     Exhausted --> Active : re-approve
     Revoked --> Active : re-approve
+    Active --> Cancelled : cancel_vault or merchant_cancel_vault
+    Paused --> Cancelled : cancel_vault or merchant_cancel_vault
+    Cancelled --> Active : create_vault
 `} />
+
+### Paused
+
+A subscriber can stop billing for a while without cancelling. [`pause_vault`](/contracts/pause-resume-vault) sets `is_paused` on the vault, and every `pull_funds` call fails with `VaultPaused` until the subscriber calls `resume_vault`. Resuming sets `last_pull_timestamp` to the resume time, so the next pull is due one full interval later and the paused cycles are never charged. The token allowance is untouched throughout.
+
+A merchant can freeze vaults the same way with `batch_pause_vaults`. That freeze is separate from the subscriber's pause, and only `batch_unpause_vaults` lifts it.
 
 ## Pull eligibility
 
@@ -59,7 +71,7 @@ pub struct VaultData {
 
 - There is one vault per `(user, merchant)` pair, stored in **persistent** storage.
 - A subscriber can hold vaults with any number of merchants, each with its own terms.
-- Calling `create_vault` again for the same pair **overwrites** the terms and sets `last_pull_timestamp` back to `0`.
+- Calling `create_vault` again for the same pair **overwrites** the terms and sets `last_pull_timestamp` back to `0`. To change only the amount or interval and keep the cadence, use [`update_vault_terms`](/contracts/update-vault-terms).
 
 ## Sizing the allowance
 
@@ -95,6 +107,8 @@ Subscribers have two ways to cancel a subscription, operating at different level
    stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
      cancel_vault --user $SUBSCRIBER --merchant $MERCHANT
    ```
+
+A merchant can also end the subscription from its side with [`merchant_cancel_vault`](/contracts/merchant-cancel-vault), and send money back with [`refund_subscriber`](/contracts/refund-subscriber). Neither touches the subscriber's allowance.
 
 <Tip>
   **Recommended:** Do both for a clean exit. Call `cancel_vault` to remove the vault agreement on Orbit, and revoke the allowance (set amount to `0`) on the token so Orbit can no longer draw funds.

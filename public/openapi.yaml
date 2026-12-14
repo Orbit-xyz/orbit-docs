@@ -12,6 +12,8 @@ servers:
     description: Self-hosted (apps/backend)
 tags:
   - name: Plans
+  - name: Payment links
+    description: Branded, shareable checkout links for a plan.
   - name: Subscriptions
   - name: Billing
   - name: API keys
@@ -139,6 +141,264 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/ServerError'
+  /payment-links:
+    get:
+      tags: [Payment links]
+      summary: List payment links
+      description: >
+        Lists every payment link the API key's merchant owns, newest first,
+        including inactive ones, each with its plan. Not paginated.
+      security:
+        - apiKey: []
+      responses:
+        '200':
+          description: Link list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  links:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/PaymentLink'
+                        - type: object
+                          properties:
+                            plans:
+                              $ref: '#/components/schemas/PaymentLinkPlan'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Unable to retrieve payment links
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+    post:
+      tags: [Payment links]
+      summary: Create a payment link
+      description: >
+        Creates a branded checkout link for one of the merchant's plans. Share
+        it as `/pay/{id}` on the checkout host. Unknown fields, including
+        `merchant_id` and `active`, are rejected. Does not support
+        `Idempotency-Key`, so a retry creates a second link.
+      security:
+        - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              plan_id: 7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20
+              title: Pro Monthly
+              headline: Everything in Pro, billed monthly in USDC
+              cta_text: Subscribe
+              accent_color: '#0F766E'
+              redirect_url: https://example.com/welcome
+              collect_email: true
+            schema:
+              type: object
+              additionalProperties: false
+              required: [plan_id, title]
+              properties:
+                plan_id:
+                  type: string
+                  format: uuid
+                  description: A plan owned by the API key's merchant.
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 140
+                headline:
+                  type: [string, 'null']
+                  maxLength: 160
+                logo_url:
+                  type: [string, 'null']
+                  format: uri
+                  maxLength: 2048
+                  description: Must start with `https://`.
+                terms_url:
+                  type: [string, 'null']
+                  format: uri
+                  maxLength: 2048
+                  description: Must start with `https://`. The customer must accept these terms before paying.
+                cta_text:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  default: Pay with USDC
+                accent_color:
+                  type: string
+                  pattern: '^#[0-9a-fA-F]{6}$'
+                  default: '#111827'
+                redirect_url:
+                  type: [string, 'null']
+                  format: uri
+                  description: Must start with `https://`. The customer is sent here after paying, with `tx_hash` and `vault_id` query parameters.
+                collect_email:
+                  type: boolean
+                  default: false
+                collect_discord:
+                  type: boolean
+                  default: false
+      responses:
+        '201':
+          description: Link created. The response does not include the plan.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link:
+                    $ref: '#/components/schemas/PaymentLink'
+        '400':
+          description: The body failed validation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  details:
+                    type: object
+                    properties:
+                      formErrors:
+                        type: array
+                        items:
+                          type: string
+                      fieldErrors:
+                        type: object
+                        additionalProperties:
+                          type: array
+                          items:
+                            type: string
+              example:
+                error: Invalid payment link options
+                details:
+                  formErrors: []
+                  fieldErrors:
+                    logo_url: [HTTPS logo URL required]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The plan does not exist or belongs to another merchant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Plan not found for this merchant
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Could not save the payment link
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+  /payment-links/plans:
+    get:
+      tags: [Payment links]
+      summary: List plans for payment links
+      description: Lists the merchant's plans, newest first, with the fields needed to pick one for a new link.
+      security:
+        - apiKey: []
+      responses:
+        '200':
+          description: Plan list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plans:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PaymentLinkPlan'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Could not list plans
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+  /payment-links/{id}:
+    get:
+      tags: [Payment links]
+      summary: Retrieve a payment link
+      description: >
+        Public, for the hosted checkout page. Returns an active link with its
+        plan and the plan's merchant. Leaves out `merchant_id` and
+        `created_at`. The link is returned even if the plan or merchant is
+        inactive, so check `plans.active` and `plans.merchants.active`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Link found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link:
+                    allOf:
+                      - $ref: '#/components/schemas/PaymentLink'
+                      - type: object
+                        properties:
+                          plans:
+                            allOf:
+                              - $ref: '#/components/schemas/PaymentLinkPlan'
+                              - type: object
+                                properties:
+                                  active:
+                                    type: boolean
+                                  merchants:
+                                    type: object
+                                    properties:
+                                      name:
+                                        type: string
+                                      wallet_address:
+                                        type: string
+                                        example: GBXQ4T7W91LK3PMZ0VR82C5E7NDF6U9H4YJ2A8S
+                                      active:
+                                        type: boolean
+        '404':
+          description: The id is not a UUID, no link has it, or the link is inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Payment link not found
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /subscriptions:
     post:
       tags: [Subscriptions]
@@ -848,6 +1108,58 @@ components:
         created_at:
           type: string
           format: date-time
+    PaymentLink:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        plan_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        headline:
+          type: [string, 'null']
+        logo_url:
+          type: [string, 'null']
+        terms_url:
+          type: [string, 'null']
+        cta_text:
+          type: string
+        accent_color:
+          type: string
+          example: '#111827'
+        redirect_url:
+          type: [string, 'null']
+        collect_email:
+          type: boolean
+        collect_discord:
+          type: boolean
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    PaymentLinkPlan:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        usdc_amount:
+          type: integer
+          description: Raw token units (7 decimals). 290000000 = 29 USDC.
+        interval_seconds:
+          type: integer
+        currency:
+          type: string
+          enum: [USDC, USD, EUR]
     Subscription:
       type: object
       properties:
@@ -1023,6 +1335,14 @@ components:
             $ref: '#/components/schemas/Error'
           example:
             error: Plan not found
+    DatabaseUnavailable:
+      description: The server has no database connection
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Database unavailable
     ServerError:
       description: >
         Server misconfiguration, database error or Soroban error. The message

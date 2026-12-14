@@ -1,0 +1,85 @@
+---
+title: "merchant_cancel_vault"
+description: "Merchant deletes a subscriber's vault, so it can no longer pull from it."
+---
+
+```rust
+pub fn merchant_cancel_vault(env: Env, merchant: Address, user: Address)
+```
+
+**Auth:** `merchant.require_auth()`. Only the merchant signs. The subscriber does not have to agree. A merchant can only cancel vaults that pay it, because the vault key is `(user, merchant)`.
+
+<Note>
+  **Preview.** `merchant_cancel_vault` is in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. It becomes callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try it today.
+</Note>
+
+## Parameters
+
+The merchant comes first here, the reverse of [`cancel_vault`](/contracts/cancel-vault).
+
+<ParamField path="merchant" type="Address" required>
+  The merchant the vault pays. Must sign.
+</ParamField>
+
+<ParamField path="user" type="Address" required>
+  The subscriber whose vault is cancelled. Together with `merchant`, it forms the vault key.
+</ParamField>
+
+## Execution
+
+```rust
+merchant.require_auth();
+
+let key = VaultKey { user, merchant };
+assert!(storage.has(&key), "Vault does not exist");
+
+storage.remove(&key);
+// also removes the vault's schema markers and any recovery config or pending request
+env.events().publish(
+    (Symbol::new(&env, "merchant_vault_cancelled"), user, merchant),
+    (),
+);
+```
+
+## Effects
+
+- Removes the `VaultKey { user, merchant }` entry from persistent storage, with the vault's layout markers and any vault recovery configuration or pending recovery request.
+- Publishes a [`merchant_vault_cancelled`](/contracts/events#merchant_vault_cancelled) event. It does **not** publish `vault_cancelled`, so an indexer that tracks cancellations should listen for both.
+- After it succeeds, `get_vault` returns `None` for the pair and `pull_funds` fails with `Vault does not exist`.
+- Moves no tokens. It does not refund the subscriber and does not revoke their token allowance. To give money back, call [`refund_subscriber`](/contracts/refund-subscriber) in a separate transaction.
+
+## How it differs from cancel_vault
+
+| | [`cancel_vault`](/contracts/cancel-vault) | `merchant_cancel_vault` |
+|---|---|---|
+| Signer | Subscriber | Merchant |
+| Argument order | `(user, merchant)` | `(merchant, user)` |
+| Early cancellation fee | Charged to the subscriber if the minimum commitment has not passed | Never charged |
+| Subscriber badge | Deactivated | Left as it was (see below) |
+| Metered vault for the pair | Removed | Not touched |
+| Swap, escrow and merchant-freeze settings | Removed | Left in storage |
+| Event | `vault_cancelled` | `merchant_vault_cancelled` |
+
+Because the badge is not deactivated, `get_subscriber_badge` still reports `active: true` after a merchant cancellation. `is_subscriber_active` returns `false`, because it also requires the vault to exist, so use that to check whether a subscriber is still billed.
+
+<Warning>
+  A merchant freeze set with `batch_pause_vaults` survives `merchant_cancel_vault`, and `create_vault` does not clear it either. If the merchant froze the vault before cancelling and the subscriber later creates a new one, pulls on the new vault fail with `VaultPaused` until the merchant calls `batch_unpause_vaults` for that subscriber.
+</Warning>
+
+## Errors
+
+| Message | Cause | Fix |
+|---|---|---|
+| `Vault does not exist` | No fixed-interval vault for this `(user, merchant)`, or it was already cancelled | Check with `get_vault` before cancelling |
+| Auth error | `merchant` did not sign | Sign with the merchant's key |
+
+See [contract errors](/contracts/errors) for the full list.
+
+## Example
+
+```bash
+stellar contract invoke --id $ORBIT --source merchant --network testnet -- \
+  merchant_cancel_vault --merchant $MERCHANT --user $SUBSCRIBER
+```
+
+To cancel and refund part of the last cycle, follow it with [`refund_subscriber`](/contracts/refund-subscriber#example).

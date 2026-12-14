@@ -1,0 +1,141 @@
+---
+title: "pause_vault and resume_vault"
+description: "Subscriber freezes a vault so no pulls can happen, then unfreezes it without being back-billed."
+---
+
+```rust
+pub fn pause_vault(env: Env, user: Address, merchant: Address)
+pub fn resume_vault(env: Env, user: Address, merchant: Address)
+```
+
+**Auth:** `user.require_auth()` for both. Only the subscriber can pause or resume their vault. A merchant that needs to stop billing uses [`batch_pause_vaults`](#merchant-freeze) instead.
+
+<Note>
+  **Preview.** `pause_vault` and `resume_vault` are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+## Parameters
+
+Both entrypoints take the same arguments.
+
+<ParamField path="user" type="Address" required>
+  The subscriber who owns the vault. Must sign.
+</ParamField>
+
+<ParamField path="merchant" type="Address" required>
+  The merchant the vault pays. Together with `user`, it forms the vault key.
+</ParamField>
+
+## pause_vault
+
+```rust
+user.require_auth();
+
+let mut vault = load_vault(&key).expect("Vault does not exist");
+vault.is_paused = true;
+save_vault(&key, &vault);
+
+env.events().publish((Symbol::new(&env, "vault_paused"), user, merchant), ());
+// extend the vault and instance TTL for the vault's interval
+```
+
+### Effects
+
+- Sets `is_paused = true` on the vault. Nothing else changes: `last_pull_timestamp`, the terms, `payment_status` and the token allowance stay as they are.
+- Publishes a [`vault_paused`](/contracts/events#vault_paused) event.
+- Extends the TTL of the vault entry and the contract instance, the same way [`pull_funds`](/contracts/overview#ttl-extension) does.
+- Calling it on a vault that is already paused succeeds and publishes another `vault_paused` event.
+
+### Pulls on a paused vault
+
+While `is_paused` is `true`:
+
+| Call | Result |
+|---|---|
+| [`pull_funds`](/contracts/pull-funds) | Reverts with `Error(Contract, #318)` (`VaultPaused`). No tokens move and no event is published |
+| `batch_pull_funds` | Skips the subscriber: its `BatchPullResult` has `success: false` and the rest of the batch still settles |
+| `is_subscriber_active` | Returns `false` |
+| [`get_vault`](/contracts/get-vault) | Returns the vault as usual, with `is_paused: true` |
+
+The `VaultPaused` check runs after the protocol-wide [emergency pause](/contracts/overview#protocol-admin) check and the vault lookup, and before the trial, interval and allowance checks. A paused vault can still be cancelled with [`cancel_vault`](/contracts/cancel-vault).
+
+<Warning>
+  Pausing does not stop the merchant from calling `record_failed_pull`. If the vault was already due when it was paused, the merchant can still move it to the grace period and then to `defaulted`. `resume_vault` does not reset `payment_status`, so a vault that defaulted while paused stays defaulted after it is resumed, and every pull fails with `Vault is defaulted`. The subscriber then has to run [`create_vault`](/contracts/create-vault) again.
+</Warning>
+
+## resume_vault
+
+```rust
+user.require_auth();
+
+let mut vault = load_vault(&key).expect("Vault does not exist");
+vault.is_paused = false;
+vault.last_pull_timestamp = env.ledger().timestamp();
+save_vault(&key, &vault);
+
+activate_badge(/* expires at now + interval_seconds */);
+env.events().publish((Symbol::new(&env, "vault_resumed"), user, merchant), ());
+// extend the vault and instance TTL for the vault's interval
+```
+
+### Effects
+
+- Sets `is_paused = false`.
+- Sets `last_pull_timestamp` to the current ledger timestamp.
+- Reactivates the subscriber badge, so `is_subscriber_active` returns `true` again, with an expiry of `now + interval_seconds`. The badge keeps its tier and subscriber ID.
+- Publishes a [`vault_resumed`](/contracts/events#vault_resumed) event.
+- Extends the TTL of the vault entry and the contract instance.
+
+### The next billing timestamp after resuming
+
+Resuming restarts the billing clock. The cycles that would have fallen due while the vault was paused are skipped, not back-billed:
+
+```
+next pull allowed at = resume timestamp + interval_seconds
+```
+
+For a 30-day vault that was last pulled on 1 March, paused on 10 March and resumed on 20 April, the next pull is allowed on 20 May. The March to April cycles are never charged.
+
+Because `resume_vault` always overwrites `last_pull_timestamp`, two cases are worth knowing:
+
+- **A vault that was never pulled loses its immediate first pull.** Before the first pull, `last_pull_timestamp` is `0` and the merchant can pull at once. After a pause and resume, the first pull waits a full interval from the resume.
+- **Resuming a vault that is not paused still resets the clock.** `resume_vault` does not check `is_paused` first, so calling it on an active vault pushes the next pull out to `now + interval_seconds`. Check `is_paused` with `get_vault` before calling it.
+
+### Merchant freeze
+
+`resume_vault` only clears the subscriber's own pause. A merchant can freeze vaults separately with `batch_pause_vaults(merchant, subscribers)`, and only `batch_unpause_vaults` lifts that freeze. Pulls are blocked with the same `VaultPaused` error while either pause is in place. In the same way, `batch_unpause_vaults` does not lift a pause the subscriber set.
+
+A vault is also paused while a [vault recovery](/contracts/overview#all-entrypoints) is pending, and a vault moved by `execute_vault_recovery` starts out paused. The recovery address calls `resume_vault` to start billing again.
+
+## Errors
+
+| Message | Entrypoint | Cause | Fix |
+|---|---|---|---|
+| `Vault does not exist` | both | No vault for this `(user, merchant)`, or it was cancelled | Check with `get_vault` first |
+| Auth error | both | `user` did not sign | Sign with the subscriber's key. The merchant cannot sign for them |
+| `Error(Contract, #318)` `VaultPaused` | `pull_funds` | The vault is paused by the subscriber or frozen by the merchant | Wait for `resume_vault` or `batch_unpause_vaults` |
+
+See [contract errors](/contracts/errors) for the full list.
+
+## Example
+
+Pause:
+
+```bash
+stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
+  pause_vault --user $SUBSCRIBER --merchant $MERCHANT
+```
+
+Resume:
+
+```bash
+stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
+  resume_vault --user $SUBSCRIBER --merchant $MERCHANT
+```
+
+Read the vault to confirm the state:
+
+```bash
+stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
+  get_vault --user $SUBSCRIBER --merchant $MERCHANT
+```
