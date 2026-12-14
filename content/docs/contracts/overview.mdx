@@ -38,6 +38,12 @@ These have their own reference pages.
   <Card title="cancel_vault" icon="circle-x" href="/contracts/cancel-vault">
     Subscriber deletes the vault for one merchant.
   </Card>
+  <Card title="register_plan" icon="list-plus" href="/contracts/register-plan">
+    Merchant publishes a plan in the on-chain catalog.
+  </Card>
+  <Card title="create_vault_from_plan" icon="lock" href="/contracts/create-vault-from-plan">
+    Subscriber opens a vault from an on-chain plan.
+  </Card>
 </Columns>
 
 ## All entrypoints
@@ -58,7 +64,7 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
   </Accordion>
 
   <Accordion title="Plans (3)">
-    Register a plan on-chain so subscribers can open a vault from it with `create_vault_from_plan`.
+    Register a plan on-chain so subscribers can open a vault from it with `create_vault_from_plan`. Each has its own page: [`register_plan`](/contracts/register-plan), [`deactivate_plan`](/contracts/deactivate-plan), [`get_plan`](/contracts/get-plan) and [`create_vault_from_plan`](/contracts/create-vault-from-plan).
 
     `register_plan`, `deactivate_plan`, `get_plan`
   </Accordion>

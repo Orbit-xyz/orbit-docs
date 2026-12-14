@@ -1,0 +1,60 @@
+---
+title: "deactivate_plan"
+description: "Stop new subscriptions to an on-chain plan. Existing vaults keep running."
+---
+
+```rust
+pub fn deactivate_plan(env: Env, merchant: Address, plan_id: String)
+```
+
+**Auth:** `merchant.require_auth()`
+
+<Note>
+  **Preview.** The plan catalog is in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. It becomes callable there after the next redeploy.
+</Note>
+
+## Parameters
+
+<ParamField path="merchant" type="Address" required>
+  The merchant that registered the plan. Must sign.
+</ParamField>
+
+<ParamField path="plan_id" type="String" required>
+  The plan to deactivate.
+</ParamField>
+
+## Effects
+
+1. Sets `is_active` to `false` on the stored `PlanData`. The plan is not deleted, so [`get_plan`](/contracts/get-plan) still returns it.
+2. Emits `plan_deactivated`. Topics: `("plan_deactivated", merchant, plan_id)`. Data: `()`.
+3. Extends the TTL of the plan entry and of the contract instance.
+
+## What happens to existing vaults
+
+Nothing. A vault created with [`create_vault_from_plan`](/contracts/create-vault-from-plan) holds its own copy of the plan's terms and does not reference the plan afterwards. After deactivation:
+
+| | Behavior |
+|---|---|
+| Existing vaults | Keep their terms. The merchant can keep calling `pull_funds` on them every interval |
+| New `create_vault_from_plan` calls | Fail with `Plan is not active` |
+| `create_vault` with the same terms | Still works. It does not read the catalog |
+
+To stop billing existing subscribers too, cancel their vaults with `merchant_cancel_vault`, or let each subscriber call [`cancel_vault`](/contracts/cancel-vault).
+
+To reactivate the plan, call [`register_plan`](/contracts/register-plan) again with the same `plan_id`.
+
+## Errors
+
+| Message | Cause | Fix |
+|---|---|---|
+| `Plan does not exist` | No plan is registered under `plan_id` | Check the ID with `get_plan` |
+| `Only the owning merchant can deactivate this plan` | `merchant` is not the address that registered the plan | Sign with the owning merchant |
+
+Deactivating an already inactive plan succeeds and emits the event again.
+
+## Example
+
+```bash
+stellar contract invoke --id $ORBIT --source merchant --network testnet -- \
+  deactivate_plan --merchant $MERCHANT --plan_id acme-pro-monthly
+```
