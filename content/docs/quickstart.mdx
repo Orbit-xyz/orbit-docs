@@ -32,6 +32,8 @@ This guide runs a full billing cycle against the deployed Orbit contract on Stel
     export SUBSCRIBER=$(stellar keys address subscriber)
     export CONTRACTOR=$(stellar keys address contractor)
     ```
+
+    Running the Orbit backend locally? `curl -X POST http://localhost:3001/api/dev/fund -H "Content-Type: application/json" -d '{}'` creates a funded testnet account with a USDC trustline in one call. See [Funding a dev wallet](/testnet#funding-a-dev-wallet).
   </Step>
 </Steps>
 

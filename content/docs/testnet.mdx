@@ -19,7 +19,7 @@ Orbit runs on **Stellar Testnet**. Testnet accounts cost nothing to fund, ledger
 
 <AccordionGroup>
   <Accordion title="XLM for fees" icon="droplet">
-    `stellar keys generate <name> --network testnet --fund` creates an account and funds it through Friendbot. In Freighter, switch to Testnet and use the built-in **Fund with Friendbot** button.
+    `stellar keys generate <name> --network testnet --fund` creates an account and funds it through Friendbot. In Freighter, switch to Testnet and use the built-in **Fund with Friendbot** button. With the backend running locally, [`POST /api/dev/fund`](#funding-a-dev-wallet) does it in one call.
   </Accordion>
 
   <Accordion title="A token to bill in" icon="coins">
@@ -29,9 +29,101 @@ Orbit runs on **Stellar Testnet**. Testnet accounts cost nothing to fund, ledger
     stellar contract id asset --asset native --network testnet
     ```
 
-    To bill in real testnet USDC, add a USDC trustline to the subscriber account and get tokens from a testnet USDC faucet, then pass the USDC SAC address as `token`.
+    To bill in real testnet USDC, add a USDC trustline to the subscriber account and get tokens from a testnet USDC faucet, then pass the USDC SAC address as `token`. [`POST /api/dev/fund`](#funding-a-dev-wallet) can add the trustline for you.
   </Accordion>
 </AccordionGroup>
+
+## Funding a dev wallet
+
+If you run the Orbit backend locally, `POST /api/dev/fund` does the Friendbot step and the USDC trustline in one call, instead of funding accounts by hand.
+
+<Warning>
+  **Testnet and local development only.** The route is not registered when `NODE_ENV=production`, and it re-checks on every request, so a production server answers `404`. It also refuses to run with `403 not_testnet` when `STELLAR_NETWORK_PASSPHRASE` is set to anything other than the testnet passphrase. Never use it against mainnet, and never send a secret key that guards real funds.
+</Warning>
+
+The route needs no API key.
+
+### Request
+
+All fields are optional.
+
+<ParamField body="public_key" type="string">
+  An existing Stellar account ID (`G...`) to fund. Without `secret_key`, the trustline cannot be signed, so it is skipped.
+</ParamField>
+
+<ParamField body="secret_key" type="string">
+  A testnet secret seed (`S...`). The account is funded and the key signs the USDC `ChangeTrust`. If you also send `public_key`, it must match.
+</ParamField>
+
+<ParamField body="trustline" type="boolean" default="true">
+  Add a trustline to testnet USDC (`USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`). Nothing is submitted if the account already trusts it.
+</ParamField>
+
+| You send | What happens |
+|---|---|
+| Nothing | A new keypair is generated, funded and given the USDC trustline. The response includes its `secret_key` |
+| `secret_key` | That account is funded and given the trustline |
+| `public_key` only | That account is funded. The trustline is skipped |
+
+```bash
+curl -X POST http://localhost:3001/api/dev/fund \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+### Response
+
+```json
+{
+  "public_key": "GCFX...Q7YB",
+  "secret_key": "SB3K...M2XA",
+  "funding": { "funded": true, "alreadyFunded": false, "hash": "a1b2...9f", "attempts": 1 },
+  "trustline": {
+    "created": true,
+    "alreadyExists": false,
+    "hash": "c3d4...7e",
+    "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `public_key` | The funded account |
+| `secret_key` | Only present when the call generated the keypair. It is not stored anywhere, so save it |
+| `funding.funded` | `true` when Friendbot funded the account in this call |
+| `funding.alreadyFunded` | `true` when the account already existed. This is not an error, so the call is safe to repeat |
+| `funding.attempts` | Friendbot attempts used |
+| `trustline` | `{ created, alreadyExists, hash, asset }`, or `{ skipped: true, reason }` when no trustline was added |
+
+### Errors
+
+Errors have the shape `{ "error": "...", "code": "..." }`.
+
+| Status | `code` | Cause |
+|---|---|---|
+| `400` | `invalid_public_key` | `public_key` is not a valid account ID |
+| `400` | `invalid_secret_key` | `secret_key` is not a valid secret seed |
+| `400` | `key_mismatch` | `public_key` does not belong to `secret_key` |
+| `400` | none | A field has the wrong type, for example `trustline: "yes"` |
+| `403` | `not_testnet` | The server is configured for a network other than testnet |
+| `404` | none | The server runs with `NODE_ENV=production` |
+| `404` | `asset_not_found` | The USDC asset does not exist on the configured Horizon |
+| `502` | `friendbot_rejected` | Friendbot refused the request with a `4xx` |
+| `502` | `friendbot_unavailable` | Friendbot still failed after 4 attempts |
+| `502` | `dev_funding_failed` | Horizon or another step failed |
+
+### Rate limits and retries
+
+The route has no limit of its own. The backend's per-IP limit applies, as on every route (300 requests per 60-second window by default). Friendbot has its own limits: the backend retries network errors, `429` and `5xx` from Friendbot up to 4 attempts with exponential backoff (0.5 s, 1 s, 2 s), and fails immediately on other `4xx`.
+
+### Configuration
+
+| Variable | Default |
+|---|---|
+| `DEV_FRIENDBOT_URL` | `https://friendbot.stellar.org` |
+| `DEV_FUND_HORIZON_URL`, then `HORIZON_URL` | `https://horizon-testnet.stellar.org` |
+| `DEV_USDC_ISSUER` | Circle's testnet USDC issuer, `GBBD47...LFLA5` |
 
 ## Deploy your own copy
 

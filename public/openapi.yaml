@@ -15,6 +15,10 @@ tags:
   - name: Subscriptions
   - name: Billing
   - name: API keys
+  - name: Development
+    description: Testnet and local development only. Not registered when NODE_ENV=production.
+  - name: Operations
+    description: Health probes and Prometheus metrics for self-hosted deployments.
 paths:
   /plans:
     post:
@@ -518,12 +522,208 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: API key not found or already revoked
+  /api/dev/fund:
+    post:
+      tags: [Development]
+      summary: Fund a dev wallet on testnet
+      description: >
+        Testnet and local development only. Funds an account through Friendbot
+        and, when it can sign, adds a trustline to testnet USDC. The route is
+        not registered when `NODE_ENV=production` and answers `404` there; it
+        answers `403` when `STELLAR_NETWORK_PASSPHRASE` is not the testnet
+        passphrase. No API key. Only the per-IP rate limit applies. With an
+        empty body a new keypair is generated and its secret is returned.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            example: {}
+            schema:
+              type: object
+              properties:
+                public_key:
+                  type: string
+                  pattern: '^G[A-Z2-7]{55}$'
+                  description: Account to fund. Without `secret_key` the trustline is skipped.
+                secret_key:
+                  type: string
+                  description: Testnet secret seed (S...). Signs the USDC trustline. Must match `public_key` if both are sent.
+                trustline:
+                  type: boolean
+                  default: true
+                  description: Add a trustline to testnet USDC.
+      responses:
+        '200':
+          description: Account funded (or already funded)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  public_key:
+                    type: string
+                  secret_key:
+                    type: string
+                    description: Only present when this call generated the keypair.
+                  funding:
+                    type: object
+                    properties:
+                      funded:
+                        type: boolean
+                      alreadyFunded:
+                        type: boolean
+                      hash:
+                        type: [string, 'null']
+                      attempts:
+                        type: integer
+                  trustline:
+                    type: object
+                    description: '`{ created, alreadyExists, hash, asset }`, or `{ skipped: true, reason }`.'
+                    properties:
+                      created:
+                        type: boolean
+                      alreadyExists:
+                        type: boolean
+                      hash:
+                        type: [string, 'null']
+                      asset:
+                        type: string
+                        example: USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5
+                      skipped:
+                        type: boolean
+                      reason:
+                        type: string
+        '400':
+          description: '`invalid_public_key`, `invalid_secret_key`, `key_mismatch`, or a field with the wrong type'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+              example:
+                error: public_key does not match secret_key
+                code: key_mismatch
+        '403':
+          description: The server is not configured for the Stellar testnet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+              example:
+                error: Dev funding is only available on the Stellar testnet
+                code: not_testnet
+        '404':
+          description: The server runs in production (`Not found`), or the USDC asset does not exist (`asset_not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          description: '`friendbot_rejected`, `friendbot_unavailable` (after 4 attempts) or `dev_funding_failed`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /health/live:
+    get:
+      tags: [Operations]
+      summary: Liveness probe
+      description: Returns 200 while the process is serving HTTP. Checks no dependencies.
+      responses:
+        '200':
+          description: Process is up
+          content:
+            application/json:
+              example:
+                live: true
+  /health/ready:
+    get:
+      tags: [Operations]
+      summary: Readiness probe
+      description: >
+        Reports the ledger indexer's health. Reads the saved checkpoint from the
+        database and the latest ledger from Soroban RPC. Ready when both succeed,
+        the indexer is at most 20 ledgers behind and its last run did not fail.
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+        '503':
+          description: Not ready, or the ledger indexer is not configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+              examples:
+                lagging:
+                  value:
+                    ready: false
+                    last_processed_ledger_sequence: 1284100
+                    latest_ledger: 1284315
+                    ledger_lag: 215
+                    warning: Indexer is more than 20 ledgers behind
+                missing:
+                  value:
+                    ready: false
+                    checks:
+                      ledger_indexer: missing
+  /metrics:
+    get:
+      tags: [Operations]
+      summary: Prometheus metrics
+      description: >
+        Prometheus text exposition format. Requires `METRICS_TOKEN`, sent as
+        `Authorization: Bearer <token>` or `X-Metrics-Token`. Closed (403) when
+        `METRICS_TOKEN` is not configured.
+      security:
+        - metricsToken: []
+        - metricsTokenHeader: []
+      responses:
+        '200':
+          description: Metrics
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                # HELP orbit_pull_total Pull transactions by confirmation outcome
+                # TYPE orbit_pull_total counter
+                orbit_pull_total{status="success"} 42
+        '401':
+          description: No token sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Missing metrics token
+        '403':
+          description: Wrong token, or METRICS_TOKEN is not configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Invalid metrics token
 components:
   securitySchemes:
     apiKey:
       type: http
       scheme: bearer
       description: An Orbit API key, `orb_test_...` or `orb_live_...`.
+    metricsToken:
+      type: http
+      scheme: bearer
+      description: The server's `METRICS_TOKEN`.
+    metricsTokenHeader:
+      type: apiKey
+      in: header
+      name: X-Metrics-Token
+      description: The server's `METRICS_TOKEN`, as an alternative header.
   parameters:
     IdempotencyKey:
       name: Idempotency-Key
@@ -606,6 +806,30 @@ components:
       properties:
         error:
           type: string
+    CodedError:
+      type: object
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+    Readiness:
+      type: object
+      properties:
+        ready:
+          type: boolean
+        last_processed_ledger_sequence:
+          type: integer
+        latest_ledger:
+          type: integer
+        ledger_lag:
+          type: [integer, 'null']
+        warning:
+          type: [string, 'null']
+        checks:
+          type: object
+          additionalProperties:
+            type: string
   responses:
     Unauthorized:
       description: Missing, malformed or revoked API key, or a bad request signature
