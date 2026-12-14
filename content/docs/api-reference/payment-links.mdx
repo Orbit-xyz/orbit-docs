@@ -1,0 +1,321 @@
+---
+title: "Payment links"
+description: "Create branded, shareable checkout links for a plan, list them, and read one for checkout."
+---
+
+A payment link is a branded checkout page for one of your [plans](/api-reference/create-plan). You choose the title, button text, accent colour and an optional logo, headline, terms page and redirect, and Orbit gives you a URL to share:
+
+```text
+https://orbit-lemon-mu.vercel.app/pay/{link_id}
+```
+
+Several links can point at the same plan, for example one per campaign or channel. The link only changes how checkout looks and what it asks for. The plan sets the price and the billing interval.
+
+## How a customer pays through a link
+
+<Steps>
+  <Step title="Open the link">
+    The hosted page at `/pay/{link_id}` loads the link with [`GET /payment-links/{id}`](#retrieve-a-payment-link), which needs no API key. It shows the plan's price and interval with the link's branding. If the link is inactive, or the plan or merchant is marked inactive, it shows an "unavailable" page instead.
+  </Step>
+
+  <Step title="Fill in the form">
+    The page asks for an email if `collect_email` is `true`, and a Discord handle if `collect_discord` is `true`. If `terms_url` is set, the customer has to tick a box agreeing to those terms before the pay button is enabled.
+  </Step>
+
+  <Step title="Connect Freighter and authorize">
+    The customer connects Freighter and presses the button labelled with `cta_text`. Freighter asks them to sign two transactions: a token `approve` for 12 cycles of the plan's amount, then [`create_vault`](/contracts/create-vault) with the plan's amount and interval.
+  </Step>
+
+  <Step title="Subscription recorded">
+    The page calls [`POST /subscriptions`](/api-reference/create-subscription) for the plan and the customer's wallet. The email, if one was collected, is stored as `metadata.customer_email`. The Discord handle is currently not sent to the API.
+  </Step>
+
+  <Step title="Redirect">
+    If `redirect_url` is set, the page sends the customer there after 5 seconds, adding the `create_vault` transaction hash as both `tx_hash` and `vault_id` query parameters.
+  </Step>
+</Steps>
+
+<Warning>
+  The redirect is not proof of payment. Treat the subscription as active only once the `create_vault` transaction is confirmed on the ledger.
+</Warning>
+
+For the plan-only checkout URL and the full flow, see [Hosted checkout](/checkout/hosted-checkout).
+
+## The payment link object
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | uuid | Link ID. This is the `{id}` in `/pay/{id}` |
+| `merchant_id` | uuid | Merchant that owns the link. Not returned by `GET /payment-links/{id}` |
+| `plan_id` | uuid | Plan the customer subscribes to |
+| `title` | string | Page title, 1 to 140 characters |
+| `headline` | string or `null` | Optional subheading, up to 160 characters |
+| `logo_url` | string or `null` | Optional HTTPS logo URL, up to 2048 characters |
+| `terms_url` | string or `null` | Optional HTTPS terms page. When set, the customer must accept it |
+| `cta_text` | string | Pay button label, 1 to 80 characters. Default `Pay with USDC` |
+| `accent_color` | string | Button and logo colour as `#RRGGBB`. Default `#111827` |
+| `redirect_url` | string or `null` | Optional HTTPS URL to send the customer to after paying |
+| `collect_email` | boolean | Ask the customer for an email. Default `false` |
+| `collect_discord` | boolean | Ask the customer for a Discord handle. Default `false` |
+| `active` | boolean | Whether the link can be opened. New links are `true`, and the API has no route to change it yet |
+| `created_at` | date-time | When the link was created. Not returned by `GET /payment-links/{id}` |
+| `plans` | object | The linked plan's `id`, `name`, `usdc_amount`, `interval_seconds` and `currency`. See each route for extra fields |
+
+`usdc_amount` is in raw token units: `290000000` is 29 USDC.
+
+## Create a payment link
+
+<Endpoint method="POST" path="/payment-links" />
+
+Requires an [API key](/api-reference/authentication). The plan must belong to the key's merchant.
+
+### Body
+
+<ParamField body="plan_id" type="uuid" required>
+  A plan owned by your merchant. Find one with [`GET /payment-links/plans`](#list-plans-for-payment-links).
+</ParamField>
+
+<ParamField body="title" type="string" required>
+  1 to 140 characters, after trimming spaces.
+</ParamField>
+
+<ParamField body="headline" type="string | null">
+  Up to 160 characters.
+</ParamField>
+
+<ParamField body="logo_url" type="string | null">
+  Must start with `https://`. Up to 2048 characters.
+</ParamField>
+
+<ParamField body="terms_url" type="string | null">
+  Must start with `https://`. Up to 2048 characters.
+</ParamField>
+
+<ParamField body="cta_text" type="string" default="Pay with USDC">
+  1 to 80 characters.
+</ParamField>
+
+<ParamField body="accent_color" type="string" default="#111827">
+  A six-digit hex colour such as `#0F766E`.
+</ParamField>
+
+<ParamField body="redirect_url" type="string | null">
+  Must start with `https://`.
+</ParamField>
+
+<ParamField body="collect_email" type="boolean" default="false">
+  Show an email field on the checkout page.
+</ParamField>
+
+<ParamField body="collect_discord" type="boolean" default="false">
+  Show a Discord handle field on the checkout page.
+</ParamField>
+
+Any other field, including `merchant_id` and `active`, is rejected with `400`. The merchant always comes from the API key.
+
+### Request
+
+```bash
+curl -X POST http://localhost:3001/payment-links \
+  -H "Authorization: Bearer $ORBIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "plan_id": "7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20",
+    "title": "Pro Monthly",
+    "headline": "Everything in Pro, billed monthly in USDC",
+    "cta_text": "Subscribe",
+    "accent_color": "#0F766E",
+    "redirect_url": "https://example.com/welcome",
+    "collect_email": true
+  }'
+```
+
+### Response `201`
+
+```json
+{
+  "link": {
+    "id": "3f9a8b2e-6c41-4d7e-a0b5-1e2f3c4d5a6b",
+    "merchant_id": "1b2c3d4e-5f60-4718-8a9b-0c1d2e3f4a5b",
+    "plan_id": "7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20",
+    "title": "Pro Monthly",
+    "headline": "Everything in Pro, billed monthly in USDC",
+    "logo_url": null,
+    "terms_url": null,
+    "cta_text": "Subscribe",
+    "accent_color": "#0F766E",
+    "redirect_url": "https://example.com/welcome",
+    "collect_email": true,
+    "collect_discord": false,
+    "active": true,
+    "created_at": "2026-12-14T10:00:00.000Z"
+  }
+}
+```
+
+The response does not include the `plans` object. Share `https://<your checkout host>/pay/<link.id>`.
+
+### Errors
+
+| Status | Body | When |
+|---|---|---|
+| `400` | `{ "error": "Invalid payment link options", "details": { "formErrors": [], "fieldErrors": { ... } } }` | A field is missing, too long, the wrong format, not HTTPS, or not allowed. `fieldErrors` lists the messages for each field |
+| `401` | `{ "error": "..." }` | Missing, malformed or revoked API key |
+| `404` | `{ "error": "Plan not found for this merchant" }` | `plan_id` does not exist or belongs to another merchant |
+| `429` | Rate limit body | See [rate limits](/api-reference/rate-limits) |
+| `500` | `{ "error": "Could not save the payment link" }` | Database error |
+| `503` | `{ "error": "Database unavailable" }` | The server has no database connection |
+
+This route does not support the [`Idempotency-Key`](/api-reference/idempotency) header. A retried request creates a second link.
+
+## List payment links
+
+<Endpoint method="GET" path="/payment-links" />
+
+Requires an API key. Returns every link the merchant owns, newest first, including inactive ones.
+
+```bash
+curl http://localhost:3001/payment-links \
+  -H "Authorization: Bearer $ORBIT_API_KEY"
+```
+
+### Response `200`
+
+```json
+{
+  "links": [
+    {
+      "id": "3f9a8b2e-6c41-4d7e-a0b5-1e2f3c4d5a6b",
+      "merchant_id": "1b2c3d4e-5f60-4718-8a9b-0c1d2e3f4a5b",
+      "plan_id": "7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20",
+      "title": "Pro Monthly",
+      "headline": "Everything in Pro, billed monthly in USDC",
+      "logo_url": null,
+      "terms_url": null,
+      "cta_text": "Subscribe",
+      "accent_color": "#0F766E",
+      "redirect_url": "https://example.com/welcome",
+      "collect_email": true,
+      "collect_discord": false,
+      "active": true,
+      "created_at": "2026-12-14T10:00:00.000Z",
+      "plans": {
+        "id": "7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20",
+        "name": "Pro Monthly",
+        "usdc_amount": 290000000,
+        "interval_seconds": 2592000,
+        "currency": "USDC"
+      }
+    }
+  ]
+}
+```
+
+The list is not paginated.
+
+### Errors
+
+| Status | When |
+|---|---|
+| `401` | Missing, malformed or revoked API key |
+| `429` | Rate limit exceeded |
+| `500` | Database error: `Unable to retrieve payment links` |
+| `503` | `Database unavailable` |
+
+## List plans for payment links
+
+<Endpoint method="GET" path="/payment-links/plans" />
+
+Requires an API key. Returns the merchant's plans, newest first, with only the fields needed to pick a plan for a new link.
+
+```bash
+curl http://localhost:3001/payment-links/plans \
+  -H "Authorization: Bearer $ORBIT_API_KEY"
+```
+
+### Response `200`
+
+```json
+{
+  "plans": [
+    {
+      "id": "7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20",
+      "name": "Pro Monthly",
+      "usdc_amount": 290000000,
+      "interval_seconds": 2592000,
+      "currency": "USDC"
+    }
+  ]
+}
+```
+
+### Errors
+
+| Status | When |
+|---|---|
+| `401` | Missing, malformed or revoked API key |
+| `429` | Rate limit exceeded |
+| `500` | Database error: `Could not list plans` |
+| `503` | `Database unavailable` |
+
+## Retrieve a payment link
+
+<Endpoint method="GET" path="/payment-links/{id}" />
+
+Public. No API key is needed, because the hosted checkout page calls it from the customer's browser. It only returns active links, and it leaves out `merchant_id` and `created_at`.
+
+### Path
+
+<ParamField path="id" type="uuid" required>
+  Payment link ID.
+</ParamField>
+
+### Request
+
+```bash
+curl http://localhost:3001/payment-links/3f9a8b2e-6c41-4d7e-a0b5-1e2f3c4d5a6b
+```
+
+### Response `200`
+
+```json
+{
+  "link": {
+    "id": "3f9a8b2e-6c41-4d7e-a0b5-1e2f3c4d5a6b",
+    "plan_id": "7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20",
+    "title": "Pro Monthly",
+    "headline": "Everything in Pro, billed monthly in USDC",
+    "logo_url": null,
+    "terms_url": null,
+    "cta_text": "Subscribe",
+    "accent_color": "#0F766E",
+    "redirect_url": "https://example.com/welcome",
+    "collect_email": true,
+    "collect_discord": false,
+    "active": true,
+    "plans": {
+      "id": "7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20",
+      "name": "Pro Monthly",
+      "usdc_amount": 290000000,
+      "interval_seconds": 2592000,
+      "currency": "USDC",
+      "active": true,
+      "merchants": {
+        "name": "Drips Labs",
+        "wallet_address": "GBXQ...A8S",
+        "active": true
+      }
+    }
+  }
+}
+```
+
+`plans.merchants.wallet_address` is the address the customer's vault pays. The route returns the link even when `plans.active` or `plans.merchants.active` is `false`, so check both before starting checkout, as the hosted page does.
+
+### Errors
+
+| Status | Body | When |
+|---|---|---|
+| `404` | `{ "error": "Payment link not found" }` | `id` is not a UUID, no link has this `id`, or the link is inactive |
+| `429` | Rate limit body | Per-IP rate limit exceeded |
+| `503` | `{ "error": "Database unavailable" }` | The server has no database connection |

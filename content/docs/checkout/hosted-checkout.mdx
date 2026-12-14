@@ -9,6 +9,14 @@ Every plan gets a hosted checkout page. Share the link anywhere: in a DM, a bio,
 https://orbit-lemon-mu.vercel.app/pay/{plan_id}
 ```
 
+For a branded page, with your own title, button text, colour, logo, terms and redirect, create a [payment link](/api-reference/payment-links) for the plan and share its URL instead:
+
+```text
+https://orbit-lemon-mu.vercel.app/pay/{link_id}
+```
+
+The page looks the ID up as a payment link first and falls back to a plan, so both kinds of URL work.
+
 ## Flow
 
 <Mermaid chart={`sequenceDiagram
@@ -19,7 +27,10 @@ https://orbit-lemon-mu.vercel.app/pay/{plan_id}
     participant A as Merchant API
 
     C->>P: open link
-    P->>A: GET /plans/{id}
+    P->>A: GET /payment-links/{id}
+    opt not a payment link (404)
+        P->>A: GET /plans/{id}
+    end
     C->>F: connect wallet
     P->>F: sign approve(user, orbit, cap)
     F->>S: submit
@@ -35,7 +46,7 @@ https://orbit-lemon-mu.vercel.app/pay/{plan_id}
   </Step>
 
   <Step title="Share the link">
-    Paste `/pay/{plan_id}` into your site or messages. The **Payment Links** module in the dashboard tracks views and conversions.
+    Paste `/pay/{plan_id}` into your site or messages, or create a [payment link](/api-reference/payment-links) in the dashboard's **Payment Links** module, or with `POST /payment-links`, and share `/pay/{link_id}`.
   </Step>
 
   <Step title="Pull on schedule">
@@ -44,7 +55,7 @@ https://orbit-lemon-mu.vercel.app/pay/{plan_id}
 </Steps>
 
 <Note>
-  The hosted page is in **preview**. It connects Freighter (or falls back to a demo wallet) and records the subscription, but it does not yet submit the `approve` and `create_vault` transactions. Until it does, run the handshake with the code in [Checkout widget](/checkout/widget#signing-the-handshake-yourself).
+  The hosted page is in **preview**. It connects Freighter, has the customer sign an `approve` for 12 cycles of the plan's amount and then `create_vault`, and records the subscription with `POST /subscriptions`. To run the handshake from your own page instead, use the code in [Checkout widget](/checkout/widget#signing-the-handshake-yourself).
 </Note>
 
 <Warning>
