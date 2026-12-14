@@ -1,0 +1,67 @@
+---
+title: "Idempotency"
+description: "Retry billing requests safely with the Idempotency-Key header."
+---
+
+Send an `Idempotency-Key` header and the API runs the request at most once. If the network drops before you get the response, retry with the same key and the same body: you get the original response back instead of a second plan, subscription or pull.
+
+## Routes that accept it
+
+| Route | Notes |
+|---|---|
+| [`POST /plans`](/api-reference/create-plan) | |
+| [`POST /subscriptions`](/api-reference/create-subscription) | |
+| [`POST /trigger-pull`](/api-reference/trigger-pull) | |
+| [`POST /submit-pull`](/api-reference/submit-pull) | |
+| `POST /relay/submit-pull` | Relayer route |
+
+Every other route ignores the header. [`POST /api-keys`](/api-reference/api-keys) deliberately does not accept it, because storing its response would store the new key's secret.
+
+The header is optional. Without it, each request runs normally.
+
+## Choosing a key
+
+- 1 to 255 characters, after leading and trailing spaces are trimmed.
+- Unique per operation. Use something that identifies the operation, such as `pull-<subscription_id>-<billing period>`, or a random UUID you save before sending.
+- Keys are scoped per merchant, so two merchants can use the same key without colliding.
+
+```bash
+curl -X POST http://localhost:3001/plans \
+  -H "Authorization: Bearer orb_test_..." \
+  -H "Idempotency-Key: create-pro-monthly-2026-12" \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Pro Monthly", "usdc_amount": 290000000, "interval_seconds": 2592000 }'
+```
+
+## What a request with a key returns
+
+The API stores the key with the request path and a hash of the JSON body. Key order in the body does not matter: `{"a":1,"b":2}` and `{"b":2,"a":1}` are the same request.
+
+| Situation | Status | Response |
+|---|---|---|
+| First request with this key | As normal | The route runs, and its response is stored |
+| Retry after the first one finished | Original status | The stored status and body, with header `Idempotent-Replayed: true`. The route does not run again |
+| Retry while the first one is still running | `409` | `A request with this Idempotency-Key is already in progress; retry later`, with `Retry-After: 1` |
+| Same key, different path or body | `422` | `Idempotency-Key has already been used with a different request` |
+| First attempt failed with a `5xx`, or a billing-lock `409` | As normal | The key is released and the route runs again |
+| Header empty or longer than 255 characters | `400` | `Idempotency-Key header must be between 1 and 255 characters` |
+
+A replay returns whatever the first request returned, including a `4xx`. If the first `POST /plans` failed validation, retrying with the same key returns the same `400`. Fix the body and use a new key.
+
+## How long keys are kept
+
+| | Default | Variable |
+|---|---|---|
+| A finished request replays its response for | 24 hours | `IDEMPOTENCY_KEY_TTL_SECONDS` |
+| A request still marked in progress is treated as abandoned after | 5 minutes | `IDEMPOTENCY_IN_PROGRESS_TIMEOUT_SECONDS` |
+
+After 24 hours the key can be used again and runs as a new request. If the server crashes mid-request, the key stays in progress, so retries get `409` until the 5-minute timeout passes; after that a retry runs the route again.
+
+## Retry recipe
+
+1. Generate the key once per operation and store it with the operation, not per HTTP attempt.
+2. On a network error, a `5xx`, a `409` or a [`429`](/api-reference/rate-limits), wait for `Retry-After` (or back off) and send the same key and body again.
+3. On a `422`, you reused a key for a different request. That is a bug in how keys are generated.
+4. Treat a response with `Idempotent-Replayed: true` exactly like the original one.
+
+See [Errors](/api-reference/errors#idempotency-errors) for every idempotency error.
