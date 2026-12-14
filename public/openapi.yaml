@@ -69,6 +69,9 @@ paths:
       responses:
         '201':
           description: Plan created
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
           content:
             application/json:
               schema:
@@ -85,6 +88,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/MerchantMismatch'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -126,6 +131,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/PlanNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/ServerError'
   /subscriptions:
@@ -136,6 +143,8 @@ paths:
         Records a subscription after the subscriber has completed `approve` and
         `create_vault` on-chain. Sets `next_billing_date` to now so the first
         cycle can be pulled right away. A wallet can subscribe to a plan only once.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -163,6 +172,9 @@ paths:
       responses:
         '201':
           description: Subscription created
+          headers:
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
           content:
             application/json:
               schema:
@@ -178,13 +190,20 @@ paths:
         '404':
           $ref: '#/components/responses/PlanNotFound'
         '409':
-          description: This wallet is already subscribed to this plan, or the coupon's redemption limit is reached
+          description: >
+            This wallet is already subscribed to this plan, the coupon's
+            redemption limit is reached, or a request with the same
+            `Idempotency-Key` is still running (sent with `Retry-After: 1`)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
                 error: This wallet is already subscribed to this plan
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/ServerError'
   /subscribers:
@@ -299,6 +318,8 @@ paths:
           $ref: '#/components/responses/SubscriptionNotFound'
         '409':
           $ref: '#/components/responses/BillingConflict'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -388,6 +409,8 @@ paths:
           $ref: '#/components/responses/SubscriptionNotFound'
         '409':
           $ref: '#/components/responses/BillingConflict'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -460,6 +483,8 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: Live API keys can only be created with a live API key
+        '429':
+          $ref: '#/components/responses/RateLimited'
     get:
       tags: [API keys]
       summary: List API keys
@@ -480,6 +505,8 @@ paths:
                       $ref: '#/components/schemas/ApiKey'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /api-keys/{id}:
     delete:
       tags: [API keys]
@@ -518,6 +545,8 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: API key not found or already revoked
+        '429':
+          $ref: '#/components/responses/RateLimited'
 components:
   securitySchemes:
     apiKey:
@@ -529,11 +558,49 @@ components:
       name: Idempotency-Key
       in: header
       required: false
-      description: Retry safely. The same key and body run at most once within 24 hours.
+      description: >
+        Retry safely. Keys are scoped to the merchant and kept for 24 hours
+        (`IDEMPOTENCY_KEY_TTL_SECONDS`). The same key with the same path and
+        body runs at most once: a retry after it finished replays the stored
+        response with `Idempotent-Replayed: true`, a retry while it is still
+        running gets `409`, and the same key with a different path or body
+        gets `422`. A key that is empty after trimming or longer than 255
+        characters gets `400`. See /api-reference/idempotency.
       schema:
         type: string
         minLength: 1
         maxLength: 255
+      example: create-pro-monthly-2026-12
+  headers:
+    RateLimitLimit:
+      description: Requests allowed per window (IETF draft header). `X-RateLimit-Limit` carries the same value.
+      schema:
+        type: integer
+    RateLimitRemaining:
+      description: Requests left in the current window. `X-RateLimit-Remaining` carries the same value.
+      schema:
+        type: integer
+    RateLimitReset:
+      description: Seconds until the oldest counted request leaves the window.
+      schema:
+        type: integer
+    XRateLimitReset:
+      description: Unix time in seconds at which `Remaining` next increases.
+      schema:
+        type: integer
+    RateLimitPolicy:
+      description: '`<limit>;w=<window seconds>`, for example `60;w=60`.'
+      schema:
+        type: string
+    RetryAfter:
+      description: Seconds to wait before retrying.
+      schema:
+        type: integer
+    IdempotentReplayed:
+      description: '`true` when the response is a stored replay of an earlier request with the same `Idempotency-Key`.'
+      schema:
+        type: string
+        enum: ['true']
   schemas:
     ApiKey:
       type: object
@@ -624,17 +691,45 @@ components:
           example:
             error: merchant_id does not match the authenticated API key
     RateLimited:
-      description: Rate limit exceeded. Retry after the `Retry-After` header.
+      description: >
+        Rate limit exceeded, either the per-IP limit or the API key's tier
+        limit. Retry after the `Retry-After` header. See /api-reference/rate-limits.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+        RateLimit-Limit:
+          $ref: '#/components/headers/RateLimitLimit'
+        RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimitRemaining'
+        RateLimit-Reset:
+          $ref: '#/components/headers/RateLimitReset'
+        RateLimit-Policy:
+          $ref: '#/components/headers/RateLimitPolicy'
+        X-RateLimit-Limit:
+          $ref: '#/components/headers/RateLimitLimit'
+        X-RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimitRemaining'
+        X-RateLimit-Reset:
+          $ref: '#/components/headers/XRateLimitReset'
       content:
         application/json:
+          example:
+            error: API key rate limit exceeded, please retry later
+            code: rate_limit_exceeded
+            limit: 60
+            remaining: 0
+            retry_after: 12
+            reset_at: '2026-12-07T10:00:12.000Z'
+            tier: free
           schema:
             type: object
+            required: [error, code, limit, remaining, retry_after, reset_at]
             properties:
               error:
                 type: string
               code:
                 type: string
-                example: rate_limit_exceeded
+                enum: [rate_limit_exceeded]
               limit:
                 type: integer
               remaining:
@@ -647,6 +742,15 @@ components:
               tier:
                 type: string
                 enum: [free, pro]
+                description: Only present when the per-API-key limit was exceeded.
+    IdempotencyKeyReused:
+      description: The `Idempotency-Key` was already used with a different path or body.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Idempotency-Key has already been used with a different request
     SubscriptionNotFound:
       description: No subscription with this id for the API key's merchant
       content:
@@ -657,8 +761,13 @@ components:
             error: Subscription not found
     BillingConflict:
       description: >
-        Another billing operation for this subscription is in progress, or the
-        subscription has promo terms that are not verified on-chain.
+        Another billing operation for this subscription is in progress, a
+        request with the same `Idempotency-Key` is still running, or the
+        subscription has promo terms that are not verified on-chain. The first
+        two send `Retry-After`.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
       content:
         application/json:
           schema:

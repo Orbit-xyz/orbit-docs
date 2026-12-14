@@ -5,7 +5,7 @@ description: "POST /plans creates a recurring plan owned by a merchant."
 
 <Endpoint method="POST" path="/plans" />
 
-Requires an [API key](/api-reference/authentication). The plan is created for the key's merchant. Accepts an optional [request signature](/api-reference/authentication#request-signing) and [`Idempotency-Key`](/api-reference/authentication#idempotency).
+Requires an [API key](/api-reference/authentication). The plan is created for the key's merchant. Accepts an optional [request signature](/api-reference/authentication#request-signing) and [`Idempotency-Key`](/api-reference/idempotency).
 
 ## Body
 
@@ -85,6 +85,6 @@ The `plan` object is the full stored row, so it can include more columns, such a
 | `401` | Missing or invalid API key, or a bad request signature |
 | `403` | `merchant_id` does not match the API key |
 | `404` | The key's merchant no longer exists |
-| `429` | [Rate limit](/api-reference/authentication#rate-limits) exceeded |
+| `429` | [Rate limit](/api-reference/rate-limits) exceeded |
 | `500` | Database error |
 | `503` | The primary database is unavailable, so writes are suspended |

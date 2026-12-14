@@ -64,40 +64,9 @@ All of these return `401` with a `WWW-Authenticate: Bearer realm="orbit"` header
 
 ## Rate limits
 
-Two limits apply, both over a rolling window of 60 seconds by default (`RATE_LIMIT_WINDOW_MS`):
+Every API key has a rate limit tier: `free` (60 requests per 60-second window) or `pro` (600). A per-IP limit of 300 requests also applies to every route. Each response carries `RateLimit-*` and `X-RateLimit-*` headers, and going over returns `429` with `code: "rate_limit_exceeded"` and a `Retry-After` header.
 
-| Limit | Applies to | Default |
-|---|---|---|
-| Per IP | Every route, public or not | `300` requests (`IP_RATE_LIMIT_MAX`) |
-| Per API key | Authenticated routes | `free` tier `60`, `pro` tier `600` (`API_KEY_FREE_TIER_LIMIT`, `API_KEY_PRO_TIER_LIMIT`) |
-
-New keys are on the `free` tier. The server also scales these allowances by a reputation score (for example, key environment and wallet age), so treat them as a ceiling, not a guarantee, and read the headers.
-
-Every limited response carries:
-
-| Header | Meaning |
-|---|---|
-| `RateLimit-Limit`, `X-RateLimit-Limit` | Requests allowed in the window |
-| `RateLimit-Remaining`, `X-RateLimit-Remaining` | Requests left |
-| `RateLimit-Reset` | Seconds until a request leaves the window |
-| `X-RateLimit-Reset` | Unix time (seconds) when `Remaining` next goes up |
-| `RateLimit-Policy` | `<limit>;w=<window seconds>` |
-
-Going over returns `429` with a `Retry-After` header (seconds):
-
-```json
-{
-  "error": "API key rate limit exceeded, please retry later",
-  "code": "rate_limit_exceeded",
-  "limit": 60,
-  "remaining": 0,
-  "retry_after": 12,
-  "reset_at": "2026-12-07T10:00:12.000Z",
-  "tier": "free"
-}
-```
-
-`tier` is only present on the per-key limit.
+See [Rate limits](/api-reference/rate-limits) for the tiers, headers, the full `429` body and a retry example.
 
 ## Request signing
 
@@ -154,22 +123,6 @@ A bad signature returns `401` with `"code": "INVALID_REQUEST_SIGNATURE"` and one
 
 ## Idempotency
 
-`POST /plans`, `POST /trigger-pull`, `POST /submit-pull` and `POST /subscriptions` accept an `Idempotency-Key` header (1 to 255 characters). Retry with the same key and the same body, and the API runs the request at most once.
+`POST /plans`, `POST /subscriptions`, `POST /trigger-pull` and `POST /submit-pull` accept an `Idempotency-Key` header (1 to 255 characters). Retry with the same key and body and the request runs at most once; a finished request replays its response with `Idempotent-Replayed: true`. Keys are kept for 24 hours.
 
-```bash
-curl -X POST http://localhost:3001/plans \
-  -H "Authorization: Bearer orb_test_..." \
-  -H "Idempotency-Key: create-pro-monthly-2026-12" \
-  -H "Content-Type: application/json" \
-  -d '{ "name": "Pro Monthly", "usdc_amount": 290000000, "interval_seconds": 2592000 }'
-```
-
-| Situation | Result |
-|---|---|
-| First request | Runs normally |
-| Retry after it finished | The stored response is returned with `Idempotent-Replayed: true` |
-| Retry while the first is still running | `409` with `Retry-After: 1` |
-| Same key, different path or body | `422` |
-| The first attempt failed with a `5xx` | The retry runs again |
-
-Keys are kept for 24 hours (`IDEMPOTENCY_KEY_TTL_SECONDS`).
+See [Idempotency](/api-reference/idempotency) for the replay and conflict rules.
