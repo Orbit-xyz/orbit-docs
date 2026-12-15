@@ -28,6 +28,9 @@ let key = VaultKey { user, merchant };
 let mut vault: VaultData = storage.get(&key).expect("Vault does not exist");
 let now = env.ledger().timestamp();
 
+assert!(now >= vault.trial_end_timestamp,
+        "Cannot pull funds during active free trial");
+
 if vault.last_pull_timestamp != 0 {
     assert!(now >= vault.last_pull_timestamp + vault.interval_seconds,
             "Too early to pull funds");
@@ -45,6 +48,7 @@ storage.set(&key, &vault);
 |---|---|---|
 | Merchant signed | Soroban host | auth error |
 | Vault exists | Orbit | `Vault does not exist` |
+| Trial has ended | Orbit | `Cannot pull funds during active free trial` |
 | Interval elapsed (skipped on first pull) | Orbit | `Too early to pull funds` |
 | Allowance ≥ amount and not expired | Token SAC | token error |
 | Balance ≥ amount | Token SAC | token error |
@@ -58,6 +62,8 @@ storage.set(&key, &vault);
 If anything fails, all of it reverts and `last_pull_timestamp` stays the same.
 
 ## Example
+
+For a vault with a trial, `pull_funds` is eligible at or after `trial_end_timestamp`. Without a trial, the first pull is eligible immediately after vault creation. Later pulls must wait until `last_pull_timestamp + interval_seconds`.
 
 <Tabs>
   <Tab title="CLI">
