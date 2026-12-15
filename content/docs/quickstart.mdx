@@ -72,7 +72,7 @@ This guide runs a full billing cycle against the deployed Orbit contract on Stel
   </Step>
 
   <Step title="Merchant pulls the first cycle">
-    The first pull on a new vault is allowed immediately.
+    The first pull on this no-trial vault is allowed immediately. A vault created with a trial blocks pulls until its `trial_end_timestamp`.
 
     ```bash
     stellar contract invoke --id $ORBIT --source merchant --network testnet -- \

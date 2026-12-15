@@ -1,0 +1,51 @@
+---
+title: "Free trials and grace periods"
+description: "Set a trial before the first charge and a grace window for missed renewals."
+---
+
+Trials delay the first charge. A grace period gives a subscriber time to recover after a later scheduled payment fails. They use separate timestamps and entrypoints.
+
+## Free trial
+
+Create the vault with [`create_vault_with_trial`](/contracts/create-vault-with-trial). The subscriber signs the call, and the contract stores `trial_end_timestamp = ledger_timestamp + trial_duration_seconds`.
+
+`pull_funds` is rejected until the ledger timestamp reaches the trial end. The first pull can happen as soon as the trial ends; the normal interval check starts after that first successful pull. No subscription amount is transferred during the trial. A subscriber can cancel the vault during the trial.
+
+This entrypoint uses the contract's default three-day grace period for missed renewals after the trial. To choose a different grace period, create a vault with [`create_vault_with_grace_period`](/contracts/create-vault-with-grace-period); that entrypoint does not set a trial.
+
+## Missed payments and grace
+
+`create_vault_with_grace_period` stores a subscriber-selected `grace_period_seconds`. After a successful pull, the next payment is due at:
+
+```
+last_pull_timestamp + interval_seconds
+```
+
+The merchant reports a failed or missed due pull with `record_failed_pull(user, merchant)`. The merchant must sign this call. Once the due time has passed, it changes `payment_status` to `1` (grace period), or to `2` (defaulted) if the grace deadline has already passed. A successful `pull_funds` during grace settles the payment and returns the status to `0` (active). Once defaulted, pulls fail with `Vault is defaulted`; the subscriber must create the vault again.
+
+The contract does not run a timer or call `record_failed_pull` automatically. The merchant's billing process must report failed pulls. A `pull_funds` call made while the vault is in grace also changes the status to defaulted once the grace deadline is reached.
+
+```mermaid
+flowchart LR
+  A["Vault created"] --> B["Trial ends, if configured"]
+  B --> C["First successful pull"]
+  C --> D["Next payment due after interval"]
+  D -->|paid| C
+  D -->|missed and reported by merchant| E["Grace period"]
+  E -->|paid before deadline| C
+  E -->|deadline reached| F["Defaulted: pulls rejected"]
+```
+
+<Warning>
+  The current `record_failed_pull` implementation calculates the due time from `last_pull_timestamp`. That value is `0` until the first successful charge, so reporting a failed first charge can mark the vault defaulted immediately. The grace timeline above applies to a missed renewal after a successful pull.
+</Warning>
+
+## Status values
+
+| `payment_status` | Meaning |
+|---:|---|
+| `0` | Active |
+| `1` | Grace period |
+| `2` | Defaulted |
+
+See [`pull_funds`](/contracts/pull-funds), [contract errors](/contracts/errors), and [events](/contracts/events) for call guards and status events.

@@ -1,0 +1,85 @@
+---
+title: "create_metered_vault"
+description: "Create a strict usage-based vault, or opt into a bounded elastic overdraft."
+---
+
+```rust
+pub fn create_metered_vault(
+    env: Env,
+    user: Address,
+    merchant: Address,
+    token: Address,
+    max_amount_per_interval: i128,
+    interval_seconds: u64,
+)
+
+pub fn create_elastic_metered_vault(
+    env: Env,
+    user: Address,
+    merchant: Address,
+    token: Address,
+    max_amount_per_interval: i128,
+    interval_seconds: u64,
+    overdraft_percentage: u32,
+)
+
+pub fn get_metered_vault(
+    env: Env,
+    user: Address,
+    merchant: Address,
+) -> Option<MeteredVaultData>
+```
+
+**Auth:** `user.require_auth()` for both entrypoints.
+
+<Warning>
+  **Preview.** These entrypoints are in the contract source on `main`, but are not available on the published testnet deployment yet. See the [contract overview](/contracts/overview#core-entrypoints).
+</Warning>
+
+## Parameters
+
+| Parameter | Meaning |
+|---|---|
+| `user` | Subscriber whose tokens can be charged. |
+| `merchant` | Merchant authorized to make metered pulls. |
+| `token` | SEP-41 token contract used for billing. |
+| `max_amount_per_interval` | Maximum raw token units charged in one epoch; must be positive. |
+| `interval_seconds` | Epoch length in seconds; must be positive. |
+| `overdraft_percentage` | Optional elastic buffer, from 0 through 20 inclusive. |
+
+## Behavior
+
+The call creates or replaces the metered vault for the `(user, merchant)` pair and starts an epoch at the current ledger timestamp with `epoch_spent = 0`. Re-creating a metered vault resets its terms and epoch. The strict entrypoint also removes any previous elasticity configuration. The elastic entrypoint creates the same vault, then stores its overdraft percentage.
+
+Creation does not set the token allowance. Before the merchant pulls funds, the subscriber must approve Orbit as spender for the token.
+
+`get_metered_vault(user, merchant)` is a public, read-only lookup. It returns `None` if no metered vault exists, or a `MeteredVaultData` value containing:
+
+| Field | Meaning |
+|---|---|
+| `token` | Token contract used for transfers. |
+| `max_amount_per_interval` | Baseline cap in raw token units. |
+| `interval_seconds` | Epoch duration. |
+| `current_epoch_start` | Ledger timestamp when the current epoch began. |
+| `epoch_spent` | Amount already pulled in the current epoch. |
+
+For an elastic vault, `get_metered_elasticity(user, merchant)` returns the overdraft percentage, any carried overdraft, and the current epoch's overdraft.
+
+## Errors
+
+| Message | Cause |
+|---|---|
+| `max_amount_per_interval must be positive` | The baseline cap is zero or negative. |
+| `interval_seconds must be greater than zero` | The epoch duration is zero. |
+| `Overdraft percentage exceeds 20%` | The elastic percentage is greater than 20. |
+
+## Example
+
+```bash
+stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
+  create_metered_vault \
+  --user $SUBSCRIBER --merchant $MERCHANT --token $TOKEN \
+  --max_amount_per_interval 1000000000 --interval_seconds 2592000
+```
+
+For an elastic cap with a 10% overdraft, call `create_elastic_metered_vault` with the same arguments plus `--overdraft_percentage 10`. If the token has seven decimal places, the example's baseline is 100 USDC.

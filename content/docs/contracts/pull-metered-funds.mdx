@@ -1,0 +1,62 @@
+---
+title: "pull_metered_funds"
+description: "Transfer a variable amount from a subscriber within the metered vault's epoch cap."
+---
+
+```rust
+pub fn pull_metered_funds(
+    env: Env,
+    user: Address,
+    merchant: Address,
+    amount: i128,
+)
+```
+
+**Auth:** `merchant.require_auth()`
+
+<Warning>
+  **Preview.** This entrypoint is in the contract source on `main`, but is not available on the published testnet deployment yet. See the [contract overview](/contracts/overview#core-entrypoints).
+</Warning>
+
+## Parameters
+
+| Parameter | Meaning |
+|---|---|
+| `user` | Subscriber whose metered vault and token allowance are charged. |
+| `merchant` | Must sign the pull and match the vault owner. |
+| `amount` | Positive raw token units to transfer for this usage charge. |
+
+## Checks and effects
+
+The contract requires a metered vault and a positive amount. It adds `amount` to `epoch_spent` and rejects the call if the resulting total exceeds the strict cap. On an elastic vault, the current allowed total is the baseline minus any carried overdraft, plus the configured percentage buffer. Unused cap does not accumulate across epochs.
+
+Once at least `interval_seconds` has elapsed from `current_epoch_start`, a pull begins a fresh epoch and resets `epoch_spent`. A single call can charge only a partial amount; the merchant can make more pulls until the epoch allowance is used. On success, the token transfers from the user to the merchant and the contract emits `metered_funds_pulled` with the amount, new epoch total and baseline cap.
+
+The subscriber must have approved the Orbit contract to spend enough of the token. Usage recording in the Merchant API does not call this entrypoint automatically; see [Metered billing](/subscriptions/metered-billing).
+
+## Errors
+
+| Message | Cause | Fix |
+|---|---|---|
+| `amount must be positive` | Amount is zero or negative. | Pass a positive raw token amount. |
+| `Metered vault does not exist` | No metered vault exists for the user and merchant. | Have the subscriber call [`create_metered_vault`](/contracts/create-metered-vault). |
+| `Interval spending limit exceeded` | The new total exceeds the strict cap or elastic allowance, or overflows `i128`. | Reduce the charge or wait for the next epoch. |
+| `Overdraft limit overflow` | Calculating the configured percentage buffer exceeds `i128`. | Use a lower cap or overdraft percentage. |
+| `Invalid carried overdraft` | Stored prior-epoch overdraft exceeds the baseline. | Review the vault state before retrying. |
+| `Interval spending limit overflow` | Adding the elastic buffer to its adjusted baseline exceeds `i128`. | Use a lower cap or overdraft percentage. |
+| `Overdraft limit exceeded` | Computed elastic overage exceeds its configured percentage. | Keep the charge within the elastic allowance. |
+| Allowance error (SAC) | The user has not approved enough tokens, or the approval expired. | Ask the subscriber to approve Orbit on the token. |
+| Balance error (SAC) | The subscriber lacks enough tokens. | Fund the subscriber's wallet. |
+| Trustline error (SAC) | The receiving account lacks a trustline for the asset. | Add the token trustline before pulling. |
+
+An error reverts the transfer and the `epoch_spent` update.
+
+## Example
+
+```bash
+stellar contract invoke --id $ORBIT --source merchant --network testnet -- \
+  pull_metered_funds \
+  --user $SUBSCRIBER --merchant $MERCHANT --amount 300000000
+```
+
+`300000000` is 30 USDC for a token with seven decimal places.
