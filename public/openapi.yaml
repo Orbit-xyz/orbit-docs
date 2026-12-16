@@ -21,7 +21,289 @@ tags:
     description: Testnet and local development only. Not registered when NODE_ENV=production.
   - name: Operations
     description: Health probes and Prometheus metrics for self-hosted deployments.
+  - name: Coupons
 paths:
+  /coupons:
+    post:
+      tags:
+      - Coupons
+      summary: Create coupon
+      security:
+      - apiKey: []
+      responses:
+        '201':
+          description: Coupon created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - coupon
+                properties:
+                  coupon: &id001
+                    $ref: '#/components/schemas/Coupon'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Duplicate merchant coupon code
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              - discount_type
+              - discount_value
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                  minLength: 3
+                  maxLength: 32
+                  pattern: ^[A-Za-z0-9_-]+$
+                discount_type:
+                  type: string
+                  enum:
+                  - percent
+                  - amount
+                discount_value:
+                  type: number
+                  exclusiveMinimum: 0
+                  description: Percent at most 99; fixed amount in selected plan currency (raw units for
+                    USDC).
+                duration_months:
+                  type: integer
+                  minimum: 1
+                  maximum: 120
+                  default: 1
+                max_redemptions:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+                expires_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+    get:
+      tags:
+      - Coupons
+      summary: List merchant coupons
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Coupon list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - coupons
+                properties:
+                  coupons:
+                    type: array
+                    items: *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /coupons/{id}:
+    patch:
+      tags:
+      - Coupons
+      summary: Update coupon
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Coupon updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - coupon
+                properties:
+                  coupon: *id001
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Coupon not found
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '409':
+          description: Redemption limit below usage
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                active:
+                  type: boolean
+                expires_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                max_redemptions:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+              minProperties: 1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /coupons/validate:
+    post:
+      tags:
+      - Coupons
+      summary: Validate a coupon at checkout
+      security: []
+      responses:
+        '200':
+          description: Discount quote
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CouponQuote'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CouponValidationError'
+        '404':
+          description: Plan not found
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '422':
+          description: Coupon unavailable or not applicable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CouponValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CouponValidationRequest'
+  /api/promo/validate:
+    post:
+      tags:
+      - Coupons
+      summary: Validate a promo code (checkout alias)
+      security: []
+      responses:
+        '200':
+          description: Discount quote
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CouponQuote'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CouponValidationError'
+        '404':
+          description: Plan not found
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '422':
+          description: Coupon unavailable or not applicable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CouponValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CouponValidationRequest'
   /plans:
     post:
       tags: [Plans]
@@ -1062,6 +1344,127 @@ components:
         type: string
         enum: ['true']
   schemas:
+    Coupon:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: ^[A-Za-z0-9_-]+$
+        discount_type:
+          type: string
+          enum:
+          - percent
+          - amount
+        discount_value:
+          type: number
+          exclusiveMinimum: 0
+          description: Percent at most 99; fixed amount in selected plan currency (raw units for USDC).
+        duration_months:
+          type: integer
+          minimum: 1
+          maximum: 120
+          default: 1
+        max_redemptions:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        active:
+          type: boolean
+        redemptions_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+    CouponValidationRequest:
+      type: object
+      required:
+      - plan_id
+      - code
+      additionalProperties: false
+      properties:
+        plan_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: ^[A-Za-z0-9_-]+$
+    CouponQuote:
+      type: object
+      required:
+      - valid
+      - code
+      - currency
+      - original_amount
+      - discounted_amount
+      - savings
+      - duration_months
+      - expires_at
+      - onchain_enforcement
+      properties:
+        valid:
+          const: true
+        code:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: ^[A-Za-z0-9_-]+$
+        currency:
+          type: string
+          enum:
+          - USDC
+          - USD
+          - EUR
+        original_amount:
+          type: number
+        discounted_amount:
+          type: number
+        savings:
+          type: number
+        duration_months:
+          type: integer
+          minimum: 1
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        onchain_enforcement:
+          const: requires-compatible-vault
+    CouponValidationError:
+      type: object
+      required:
+      - valid
+      - reason
+      - error
+      properties:
+        valid:
+          const: false
+        reason:
+          type: string
+          enum:
+          - invalid
+          - expired
+          - exhausted
+          - not_applicable
+        error:
+          type: string
     ApiKey:
       type: object
       properties:

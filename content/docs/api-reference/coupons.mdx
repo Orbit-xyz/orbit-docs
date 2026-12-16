@@ -1,0 +1,87 @@
+---
+title: "Coupons"
+description: "Manage merchant promo codes and quote discounts at checkout."
+---
+
+Coupon codes belong to a merchant, not a specific plan. The public validation endpoint looks up the plan's merchant before checking its code. Codes are trimmed and converted to uppercase.
+
+## Create a coupon
+
+<Endpoint method="POST" path="/coupons" />
+
+Requires a merchant [API key](/api-reference/authentication). The request must contain only the following fields:
+
+| Field | Type | Rules |
+|---|---|---|
+| `code` | string | Required; 3–32 characters after trimming, letters, digits, underscores or hyphens |
+| `discount_type` | string | Required; `percent` or `amount` |
+| `discount_value` | number | Required; finite and positive; percentage cannot exceed 99 |
+| `duration_months` | integer | 1–120; defaults to 1 |
+| `max_redemptions` | integer or null | Optional; positive integer or unlimited when null |
+| `expires_at` | string or null | Optional; ISO 8601 timestamp with timezone, in the future, or null |
+
+```bash
+curl -X POST http://localhost:3001/coupons \
+  -H "Authorization: Bearer orb_test_..." \
+  -H "Content-Type: application/json" \
+  -d '{"code":"WELCOME","discount_type":"percent","discount_value":25,"duration_months":3}'
+```
+
+Returns `201` with `{ coupon: ... }`, the stored coupon row. It includes the coupon ID, merchant ID, normalized code, discount type and value, duration, expiry, redemption limit, redemption count, active status and creation timestamp. A duplicate code for the same merchant returns `409`.
+
+## List and update coupons
+
+<Endpoint method="GET" path="/coupons" />
+
+Returns `200` with `{ coupons: [...] }`, including inactive coupons, newest first. There is no pagination. The API key scopes the list to its merchant.
+
+<Endpoint method="PATCH" path="/coupons/{id}" />
+
+Send the coupon UUID and at least one of these fields: `active` (boolean), `expires_at` (future timestamp or null), or `max_redemptions` (positive integer or null). Other fields cannot be updated. Returns `200` with `{ coupon: ... }`. Use `active: false` to disable a coupon; setting a redemption limit below the number already redeemed returns `409`.
+
+## Validate at checkout
+
+<Endpoint method="POST" path="/coupons/validate" />
+
+No merchant API key is required. The widget calls `POST /api/promo/validate`, an alias registered to the same backend handler. Both accept only `plan_id` (UUID) and `code`.
+
+```bash
+curl -X POST http://localhost:3001/coupons/validate \
+  -H "Content-Type: application/json" \
+  -d '{"plan_id":"7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20","code":"WELCOME"}'
+```
+
+Example `200` quote for a 20 USDC plan:
+
+```json
+{
+  "valid": true,
+  "code": "WELCOME",
+  "currency": "USDC",
+  "original_amount": 200000000,
+  "discounted_amount": 150000000,
+  "savings": 50000000,
+  "duration_months": 3,
+  "expires_at": null,
+  "onchain_enforcement": "requires-compatible-vault"
+}
+```
+
+For USDC, all amounts (including a fixed `amount` discount) use raw 7-decimal token units; USD and EUR use currency units, truncated to cents. Discounts must leave a positive price strictly below the original. A coupon is merchant-wide, so a fixed-value discount is interpreted in the selected plan's currency. `duration_months` is the stored promotion duration returned to checkout.
+
+Validation only quotes the price; it does not redeem the code or authorize a blockchain transaction. Checkout must authorize compatible vault terms and send `coupon_code` when recording the subscription. See [widget promo codes](/checkout/widget#promo-codes).
+
+## Errors
+
+| Status | Meaning |
+|---|---|
+| 400 | Invalid request; validation returns `valid: false`, `reason: invalid`, and `error` |
+| 401 | Missing or invalid merchant API key on management routes |
+| 404 | Coupon not owned/found on update, or plan not found on validation |
+| 409 | Duplicate merchant code or redemption limit below usage |
+| 422 | Validation rejected with `valid: false`, `reason` and `error` |
+| 500 | Database or server failure |
+
+The four validation rejection reasons are `invalid` (unknown or inactive), `expired`, `exhausted`, and `not_applicable` (discount cannot yield a valid price). A network error is a client-side widget condition, not a backend reason.
+
+Implementation: [coupons.js](https://github.com/Orbit-xyz/Orbit/blob/main/apps/backend/coupons.js).
