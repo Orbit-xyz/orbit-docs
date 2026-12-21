@@ -1,0 +1,105 @@
+---
+title: "Customer portal"
+description: "Wallet-authenticated subscription management and confirmed payment receipts."
+---
+
+The customer portal lets subscribers sign in with their Stellar wallet, view active subscriptions, download transaction confirmations, and prepare transactions to update or cancel vault terms. It uses a customer session token, not a merchant API key.
+
+## Sign in with your wallet
+
+<Endpoint method="POST" path="/customer-portal/auth" />
+
+1. Send `{"wallet_address":"G..."}` with a valid Stellar Ed25519 public address. The server returns `201` with `challenge_id`, `message` and `expires_at`. The challenge includes the network, wallet, nonce and expiry and is valid for five minutes.
+2. Have the wallet sign the exact UTF-8 challenge message (not a Stellar transaction). Encode the 64-byte Ed25519 signature as standard padded Base64. Do not send a private key or seed phrase.
+3. POST again to the same endpoint with the same `wallet_address`, the `challenge_id`, and `signature`. A successful response is `200` with `token`, `token_type: "Bearer"`, `expires_in: 900` and `wallet_address`. Challenges are single-use.
+4. Send `Authorization: Bearer <customer-token>` on all remaining portal routes. The session lasts 15 minutes and is checked against the server's revocation records. Sign in again after expiry.
+
+```js
+// walletAddress is the connected wallet's public address.
+// signMessageBytes is your wallet adapter's message-signing function,
+// returning the raw 64-byte signature (not a signed transaction).
+async function signIn(apiUrl, walletAddress, signMessageBytes) {
+  const post = async (body) => {
+    const response = await fetch(apiUrl + "/customer-portal/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error("Portal sign-in failed: " + response.status);
+    return response.json();
+  };
+  const challenge = await post({ wallet_address: walletAddress });
+  const bytes = await signMessageBytes(new TextEncoder().encode(challenge.message));
+  const signature = btoa(String.fromCharCode(...bytes));
+  return post({
+    wallet_address: walletAddress,
+    challenge_id: challenge.challenge_id,
+    signature,
+  });
+}
+```
+
+<Note>
+  Self-hosted backends require `CUSTOMER_PORTAL_JWT_SECRET` of at least 32 bytes and a reachable database. Configure the Stellar network and Orbit contract for transaction preparation. Keep the signing secret server-side.
+</Note>
+
+## View subscriptions and receipts
+
+<Endpoint method="GET" path="/customer-portal/subscriptions" />
+
+Returns `{ subscriptions, page, limit }`. Only active subscriptions owned by the authenticated wallet are included, newest first. Each contains `id`, `plan_id`, `status`, `next_billing_date`, `created_at` and nested `plans` (name, merchant ID, raw USDC amount, interval seconds and merchant name/wallet address).
+
+<Endpoint method="GET" path="/customer-portal/receipts" />
+
+Returns `{ receipts, page, limit }`, containing only audited, confirmed pulls for the authenticated wallet, newest first. Each receipt has `id`, `subscription_id`, `plan_name`, `merchant_name`, `created_at`, `tx_hash`, `transaction_url` (or null if the hash is invalid), and `download_url`.
+
+Both list endpoints accept `page` (1–10000, default 1) and `limit` (1–100, default 50). They do not return a total count.
+
+<Endpoint method="GET" path="/customer-portal/receipts/{id}/download" />
+
+Pass the receipt ID and the same authorization header. Returns an attachment named `orbit-receipt-{id}.json` with the receipt details, transaction URL and a note. This is transaction confirmation, not a tax invoice; the backend does not assert an exact amount for legacy audit records.
+
+## Modify a subscription
+
+<Endpoint method="POST" path="/customer-portal/modify" />
+
+Send `subscription_id` and a positive `amount_usdc` in **whole USDC currency units, including decimals**, not raw units. For example:
+
+```json
+{"subscription_id":"7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20","amount_usdc":12.5}
+```
+
+The backend rounds the amount multiplied by 10 million to an integer (125000000 in the example), reads the existing plan interval, and prepares an unsigned Soroban `update_vault_terms` transaction. It returns `transaction_xdr`, `network_passphrase` and `subscription_id`. The interval and merchant cannot be changed through this endpoint. Review the new terms and any required token allowance before signing.
+
+## Cancel a subscription
+
+<Endpoint method="POST" path="/customer-portal/cancel" />
+
+Send `{"subscription_id":"7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20"}`. The backend verifies ownership and active status, finds the plan's merchant and prepares `cancel_vault(user, merchant)` on the configured Orbit contract. The response includes `transaction_xdr`, `network_passphrase`, `subscription_id`, `customer_wallet_address` and `message`.
+
+For either modification or cancellation:
+
+1. Decode and inspect the returned unsigned transaction XDR against the expected network, contract, wallet and merchant.
+2. Request the subscriber's wallet signature, submit the signed transaction to the appropriate Soroban RPC, and wait for successful ledger confirmation.
+3. Treat rejection, simulation failure or expiry as incomplete. Prepare a fresh transaction if needed.
+
+A portal session authenticates a subscriber but does not authorize transactions. Preparing a cancellation does not change the database subscription status or revoke token allowance. The on-chain `cancel_vault` call must succeed before cancellation can be reflected in the off-chain subscription record; the portal route itself neither submits the transaction nor updates that record. The token's separate allowance is managed on the token contract.
+
+## Sign out
+
+<Endpoint method="POST" path="/customer-portal/logout" />
+
+Send the customer bearer token. Success is `204 No Content`; the server revokes the current session. Discard the token locally.
+
+## Errors
+
+| Status | Meaning |
+|---|---|
+| 400 | Invalid wallet, missing challenge fields, invalid pagination, identifier or amount |
+| 401 | Invalid, expired or consumed challenge; missing, expired or revoked session |
+| 404 | Receipt or subscription not found for the authenticated wallet |
+| 409 | Cancellation requested for a non-active subscription |
+| 500 | Database or transaction preparation error |
+| 503 | Database, session secret or required network configuration unavailable |
+
+Implementation: [customer-portal.js](https://github.com/Orbit-xyz/Orbit/blob/main/apps/backend/customer-portal.js).
