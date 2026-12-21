@@ -53,9 +53,11 @@ A billing cycle is one successful `pull_funds`. Only the merchant can sign it, b
 
 ## Timing
 
-- The first pull on a new vault is allowed right away.
-- After that, pull when `ledger_time >= last_pull_timestamp + interval_seconds`. The ledger clock can differ slightly from your server's clock, so simulate first.
+- Without a trial, the first pull is eligible as soon as the vault is created. With a free trial, wait until `trial_end_timestamp`; the contract rejects pulls before then.
+- After the first successful pull, pull when `ledger_time >= last_pull_timestamp + interval_seconds`. The ledger clock can differ slightly from your server's clock, so simulate first.
 - A pull that fails does not update `last_pull_timestamp`, so you can simply retry it.
+
+See [Trials and grace periods](/subscriptions/free-trials-and-grace-periods) for trial timing and what happens after a missed payment. For variable charges, see [Metered billing](/subscriptions/metered-billing).
 
 ## How `next_billing_date` is calculated
 

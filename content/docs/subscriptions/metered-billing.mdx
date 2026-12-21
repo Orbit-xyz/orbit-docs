@@ -1,0 +1,56 @@
+---
+title: "Metered billing"
+description: "Charge variable amounts for usage while enforcing an on-chain interval cap."
+---
+
+Use a metered vault when a subscriber's charge depends on measured usage. A fixed vault charges the same `amount_per_interval` on every successful cycle. A metered vault lets the merchant make partial pulls, while the contract limits their total per interval.
+
+## How it works
+
+1. The subscriber creates a metered vault with [`create_metered_vault`](/contracts/create-metered-vault), choosing a token, an interval and a maximum amount for that interval.
+2. Your service records usage and calculates its price in raw token units.
+3. The merchant signs one or more [`pull_metered_funds`](/contracts/pull-metered-funds) calls for those amounts.
+4. The contract checks that the cumulative total stays within the interval cap, then transfers the amount from the subscriber to the merchant.
+
+The interval is an on-chain epoch, not a calendar month or a rolling window. It starts when the vault is created. Once an interval has elapsed, the next successful pull starts a new epoch and resets `epoch_spent`; unused capacity does not roll forward.
+
+### The backend usage meter
+
+The Merchant API has separate usage tracking endpoints. `POST /usage-records` accepts positive integer quantities for a merchant-owned subscription and groups events into five-minute windows. The Redis buffer deduplicates by merchant and idempotency key. A worker periodically commits closed windows to the `usage_rollups` table. `GET /usage-reconciliation/:subscriptionId` totals the matching metric over the subscription's current billing interval and returns `quantity`, `limit`, `remaining`, `overage` and `status`.
+
+These routes aggregate and reconcile usage; they do **not** calculate a token charge or call `pull_metered_funds`. The existing `/trigger-pull` route prepares the fixed-amount `pull_funds` call. To bill metered usage on-chain, your billing worker must map the reported quantity to a raw token amount and have the merchant authorize `pull_metered_funds`. The contract then applies its own cap independently of the API's `usage_limit`.
+
+Example usage event:
+
+```bash
+curl -X POST http://localhost:3001/usage-records \
+  -H "Authorization: Bearer $ORBIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "subscription_id": "c1f7b9e0-1234-5678-9abc-def012345678",
+    "metric": "compute_seconds",
+    "quantity": 120,
+    "idempotency_key": "compute-2026-12-15-001"
+  }'
+```
+
+The quantity is not a token amount. Your service needs an explicit price conversion before requesting an on-chain pull.
+
+## Cap example
+
+For a 30-day interval with a cap of 100 USDC, create the vault with `max_amount_per_interval: 1000000000` if the token has seven decimal places. The merchant can make these partial pulls in the same epoch:
+
+| Pull | Raw units | USDC | Epoch total |
+|---:|---:|---:|---:|
+| 1 | `300000000` | 30 | `300000000` |
+| 2 | `400000000` | 40 | `700000000` |
+| 3 | `300000000` | 30 | `1000000000` |
+| 4 | `1` | 0.0000001 | Rejected: `1000000001` exceeds the cap |
+
+The fourth call fails with `Interval spending limit exceeded`; its transfer and state changes are reverted. Once `interval_seconds` has elapsed, the next successful pull starts a new epoch.
+
+## Strict and elastic caps
+
+`create_metered_vault` uses the strict cap. `create_elastic_metered_vault` adds an optional overdraft percentage of at most 20%. For an elastic vault, the current epoch may exceed its adjusted baseline by that percentage. Overdraft used in one epoch is carried forward by reducing the next epoch's baseline; after a full later epoch with no billing, the carried amount clears. See [`create_metered_vault`](/contracts/create-metered-vault) for the configuration fields.
+
+Use a strict cap when every interval must stop at the agreed maximum. Choose the elastic variant only when the subscriber has agreed to a small, bounded overage and you can account for the reduced baseline in the next epoch.

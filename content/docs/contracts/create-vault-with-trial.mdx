@@ -1,0 +1,62 @@
+---
+title: "create_vault_with_trial"
+description: "Create a subscription whose first pull is blocked until its trial ends."
+---
+
+```rust
+pub fn create_vault_with_trial(
+    env: Env,
+    user: Address,
+    merchant: Address,
+    token: Address,
+    amount_per_interval: i128,
+    interval_seconds: u64,
+    trial_duration_seconds: u64,
+)
+```
+
+**Auth:** `user.require_auth()`
+
+<Warning>
+  **Preview.** This entrypoint is in the contract source on `main`, but is not available on the published testnet deployment yet. See the [contract overview](/contracts/overview#core-entrypoints).
+</Warning>
+
+## Parameters
+
+| Parameter | Meaning |
+|---|---|
+| `user` | Subscriber who signs and whose token allowance is used. |
+| `merchant` | Merchant allowed to pull from this vault. |
+| `token` | SEP-41 token contract used for billing. |
+| `amount_per_interval` | Raw token units charged for each successful cycle; must be positive. |
+| `interval_seconds` | Minimum ledger-time gap between successful pulls; must be positive. |
+| `trial_duration_seconds` | Trial length in seconds; must be positive. |
+
+## Behavior
+
+The contract sets `trial_end_timestamp` to the current ledger timestamp plus `trial_duration_seconds`, then creates or replaces the fixed-amount vault. It uses the default three-day grace period for later missed renewals. Creating the vault does not collect the recurring amount or check the token allowance.
+
+The merchant cannot call `pull_funds` before `trial_end_timestamp`. At or after that time, the first pull is eligible immediately; later pulls follow the normal `interval_seconds` schedule. The contract emits `trial_vault_created` with the token, amount, interval, trial end and setup fee (`0` for this entrypoint).
+
+## Errors
+
+| Message | Cause |
+|---|---|
+| `trial_duration_seconds must be greater than zero` | Trial duration is zero. |
+| `Trial end overflow` | Adding the duration to the ledger timestamp exceeds `u64`. |
+| `amount_per_interval must be positive` | Amount is zero or negative. |
+| `interval_seconds must be greater than zero` | Interval is zero. |
+
+Pulling during the trial fails with `Cannot pull funds during active free trial`. See [contract errors](/contracts/errors) for token allowance and balance failures on a later pull.
+
+## Example
+
+```bash
+stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
+  create_vault_with_trial \
+  --user $SUBSCRIBER --merchant $MERCHANT --token $TOKEN \
+  --amount_per_interval 290000000 --interval_seconds 2592000 \
+  --trial_duration_seconds 1209600
+```
+
+This creates a 29 USDC monthly vault with a 14-day trial when the token uses seven decimal places. The contract method is preview on the published testnet deployment.
