@@ -3,7 +3,7 @@ title: "Events"
 description: "The events OrbitContract publishes, with their topics and data."
 ---
 
-Each state-changing entrypoint publishes one event when it succeeds. The first topic is the event name as a `Symbol`, and the data is a tuple.
+State-changing entrypoints publish events when they succeed. Some feature calls publish more than one event. The first topic is the event name as a `Symbol`, and the data is a tuple.
 
 <Note>
   **Preview.** Events are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. Until the next redeploy, index the token's `transfer` events instead.
@@ -11,8 +11,13 @@ Each state-changing entrypoint publishes one event when it succeeds. The first t
 
 | Event | Published by | Topics | Data |
 |---|---|---|---|
-| `vault_created` | [`create_vault`](/contracts/create-vault) | `(vault_created, user, merchant)` | `(token, amount_per_interval, interval_seconds)` |
+| `vault_created` | No-trial vault creation entrypoints, including [`create_vault`](/contracts/create-vault) and [`create_vault_with_grace_period`](/contracts/create-vault-with-grace-period) | `(vault_created, user, merchant)` | `(token, amount_per_interval, interval_seconds, trial_end_timestamp, setup_fee)` |
+| `trial_vault_created` | [`create_vault_with_trial`](/contracts/create-vault-with-trial) and `create_vault_trial_setup_fee` | `(trial_vault_created, user, merchant)` | `(token, amount_per_interval, interval_seconds, trial_end_timestamp, setup_fee)` |
 | `funds_pulled` | [`pull_funds`](/contracts/pull-funds) | `(funds_pulled, user, merchant)` | `(amount_per_interval, timestamp)` |
+| `payment_status_updated` | `record_failed_pull` | `(payment_status_updated, user, merchant)` | `(payment_status, timestamp)` |
+| `metered_vault_created` | [`create_metered_vault`](/contracts/create-metered-vault), including via `create_elastic_metered_vault` | `(metered_vault_created, user, merchant)` | `(token, max_amount_per_interval, interval_seconds)` |
+| `elasticity_configured` | [`create_elastic_metered_vault`](/contracts/create-metered-vault) | `(elasticity_configured, user, merchant)` | `overdraft_percentage` |
+| `metered_funds_pulled` | [`pull_metered_funds`](/contracts/pull-metered-funds) | `(metered_funds_pulled, user, merchant)` | `(amount, epoch_spent, max_amount_per_interval)` |
 | `batch_disbursed` | [`batch_disburse`](/contracts/batch-disburse) | `(batch_disbursed, sender)` | `(token, recipient_count, total_amount)` |
 | `vault_cancelled` | [`cancel_vault`](/contracts/cancel-vault) | `(vault_cancelled, user, merchant)` | `()` |
 | `vault_paused` | [`pause_vault`](/contracts/pause-resume-vault) | `(vault_paused, user, merchant)` | `()` |
@@ -32,8 +37,38 @@ Each state-changing entrypoint publishes one event when it succeeds. The first t
 | data 0 | `token` | `Address` | Token the vault is billed in |
 | data 1 | `amount_per_interval` | `i128` | Raw units per cycle |
 | data 2 | `interval_seconds` | `u64` | Minimum gap between pulls |
+| data 3 | `trial_end_timestamp` | `u64` | Zero for a vault without a trial |
+| data 4 | `setup_fee` | `i128` | Setup charge, or zero when not configured |
 
-It is published every time `create_vault` succeeds, including when it overwrites an existing vault for the same pair.
+It is published when a no-trial vault creation entrypoint succeeds, including when it overwrites an existing vault for the same pair.
+
+`trial_end_timestamp` and `setup_fee` are zero for a regular vault or a vault created with a custom grace period. See [`create_vault_with_trial`](/contracts/create-vault-with-trial) for the trial event.
+
+### `trial_vault_created`
+
+The topics identify the subscriber and merchant. The data contains the token, recurring amount and interval, trial end timestamp, and setup fee. For `create_vault_with_trial`, the setup fee is zero. The merchant's first `pull_funds` is rejected until the ledger timestamp reaches the trial end.
+
+### `payment_status_updated`
+
+The topics identify the subscriber and merchant. The data contains the resulting `payment_status` value and the ledger timestamp when the merchant called `record_failed_pull`. Status values are `0` (active), `1` (grace period) and `2` (defaulted). Repeated overdue reports can emit this event again while the vault remains in grace.
+
+### `metered_vault_created`
+
+The topics identify the subscriber and merchant. The data contains the token, the raw-unit interval cap and the interval duration in seconds. Re-creating a metered vault resets its epoch and emits this event again.
+
+### `elasticity_configured`
+
+The topics identify the subscriber and merchant. The data is the configured overdraft percentage, from 0 through 20. This follows `metered_vault_created` when the elastic creation call succeeds.
+
+### `metered_funds_pulled`
+
+| Position | Field | Type | Meaning |
+|---|---|---|---|
+| topic 1 | `user` | `Address` | Subscriber who was charged |
+| topic 2 | `merchant` | `Address` | Merchant who received the payment |
+| data 0 | `amount` | `i128` | Raw token units transferred by this pull |
+| data 1 | `epoch_spent` | `i128` | Total metered amount charged in the current epoch |
+| data 2 | `max_amount_per_interval` | `i128` | Configured baseline cap in raw token units |
 
 ### `funds_pulled`
 

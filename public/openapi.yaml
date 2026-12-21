@@ -15,6 +15,7 @@ tags:
   - name: Payment links
     description: Branded, shareable checkout links for a plan.
   - name: Subscriptions
+  - name: Customer portal
   - name: Billing
   - name: API keys
   - name: Development
@@ -1280,8 +1281,648 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: Invalid metrics token
+  /customer-portal/auth:
+    post:
+      tags:
+      - Customer portal
+      summary: Start or complete wallet sign-in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - type: object
+                required:
+                - wallet_address
+                properties:
+                  wallet_address:
+                    type: string
+                    description: Valid Stellar Ed25519 public address (G...)
+                not:
+                  anyOf:
+                  - required:
+                    - challenge_id
+                  - required:
+                    - signature
+              - type: object
+                required:
+                - wallet_address
+                - challenge_id
+                - signature
+                properties:
+                  wallet_address:
+                    type: string
+                    description: Valid Stellar Ed25519 public address (G...)
+                  challenge_id:
+                    type: string
+                    format: uuid
+                  signature:
+                    type: string
+                    pattern: ^[A-Za-z0-9+/]{86}==$
+                    description: Standard Base64 64-byte Ed25519 signature of exact challenge message.
+      responses:
+        '200':
+          description: Customer session issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - token
+                - token_type
+                - expires_in
+                - wallet_address
+                properties:
+                  token:
+                    type: string
+                  token_type:
+                    const: Bearer
+                  expires_in:
+                    const: 900
+                  wallet_address:
+                    type: string
+                    description: Valid Stellar Ed25519 public address (G...)
+        '201':
+          description: Challenge created; expires in five minutes
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - challenge_id
+                - message
+                - expires_at
+                properties:
+                  challenge_id:
+                    type: string
+                    format: uuid
+                  message:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '401':
+          description: Invalid, expired or used challenge or signature
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '500':
+          description: Customer portal request failed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '503':
+          description: Database or configuration unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+  /customer-portal/logout:
+    post:
+      tags:
+      - Customer portal
+      summary: Revoke customer session
+      security:
+      - customerSession: []
+      responses:
+        '204':
+          description: Session revoked
+        '401':
+          description: Invalid, expired or revoked customer session
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '500':
+          description: Customer portal request failed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '503':
+          description: Database or configuration unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+  /customer-portal/subscriptions:
+    get:
+      tags:
+      - Customer portal
+      summary: List active wallet-owned subscriptions
+      security:
+      - customerSession: []
+      parameters:
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          default: 1
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      responses:
+        '200':
+          description: Subscription page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - subscriptions
+                - page
+                - limit
+                properties:
+                  subscriptions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CustomerPortalSubscription'
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '401':
+          description: Invalid, expired or revoked customer session
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '500':
+          description: Customer portal request failed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '503':
+          description: Database or configuration unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+  /customer-portal/receipts:
+    get:
+      tags:
+      - Customer portal
+      summary: List confirmed transaction receipts
+      security:
+      - customerSession: []
+      parameters:
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          default: 1
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      responses:
+        '200':
+          description: Receipt page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - receipts
+                - page
+                - limit
+                properties:
+                  receipts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CustomerPortalReceipt'
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '401':
+          description: Invalid, expired or revoked customer session
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '500':
+          description: Customer portal request failed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '503':
+          description: Database or configuration unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+  /customer-portal/receipts/{id}/download:
+    get:
+      tags:
+      - Customer portal
+      summary: Download a transaction confirmation
+      security:
+      - customerSession: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: JSON attachment, not a tax invoice
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  subscription_id:
+                    type: string
+                    format: uuid
+                  plan_name:
+                    type: string
+                  merchant_name:
+                    type: string
+                  created_at:
+                    type: string
+                    format: date-time
+                  tx_hash:
+                    type: string
+                  transaction_url:
+                    type:
+                    - string
+                    - 'null'
+                    format: uri
+                  note:
+                    type: string
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Attachment filename orbit-receipt-{id}.json
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '401':
+          description: Invalid, expired or revoked customer session
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '404':
+          description: Receipt not found
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '500':
+          description: Customer portal request failed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '503':
+          description: Database or configuration unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+  /customer-portal/modify:
+    post:
+      tags:
+      - Customer portal
+      summary: Prepare unsigned vault-terms update
+      security:
+      - customerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - subscription_id
+              - amount_usdc
+              properties:
+                subscription_id:
+                  type: string
+                  format: uuid
+                amount_usdc:
+                  type: number
+                  exclusiveMinimum: 0
+                  description: USDC currency units, not raw token units. Rounded after multiplying by 10^7.
+      responses:
+        '200':
+          description: Prepared transaction; wallet signature and submission required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerPortalTransaction'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '401':
+          description: Invalid, expired or revoked customer session
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '404':
+          description: Subscription not found
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '500':
+          description: Customer portal request failed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '503':
+          description: Database or configuration unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+  /customer-portal/cancel:
+    post:
+      tags:
+      - Customer portal
+      summary: Prepare unsigned cancellation
+      security:
+      - customerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - subscription_id
+              properties:
+                subscription_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Prepared cancellation; no status change until on-chain confirmation
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/CustomerPortalTransaction'
+                - type: object
+                  required:
+                  - customer_wallet_address
+                  - message
+                  properties:
+                    customer_wallet_address:
+                      type: string
+                      description: Valid Stellar Ed25519 public address (G...)
+                    message:
+                      type: string
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '401':
+          description: Invalid, expired or revoked customer session
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '404':
+          description: Subscription not found
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '409':
+          description: Subscription is not active
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '500':
+          description: Customer portal request failed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+        '503':
+          description: Database or configuration unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
 components:
   securitySchemes:
+    customerSession:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Customer wallet session from POST /customer-portal/auth (15 minutes). Not a merchant API
+        key.
     apiKey:
       type: http
       scheme: bearer
@@ -1345,6 +1986,7 @@ components:
         enum: ['true']
   schemas:
     Coupon:
+    CustomerPortalSubscription:
       type: object
       properties:
         id:
@@ -1378,6 +2020,12 @@ components:
           - 'null'
           minimum: 1
         expires_at:
+        plan_id:
+          type: string
+          format: uuid
+        status:
+          const: active
+        next_billing_date:
           type:
           - string
           - 'null'
@@ -1465,6 +2113,69 @@ components:
           - not_applicable
         error:
           type: string
+        created_at:
+          type: string
+          format: date-time
+        plans:
+          type: object
+          properties:
+            name:
+              type: string
+            merchant_id:
+              type: string
+              format: uuid
+            usdc_amount:
+              type: integer
+            interval_seconds:
+              type: integer
+            merchants:
+              type: object
+              properties:
+                name:
+                  type: string
+                wallet_address:
+                  type: string
+                  description: Valid Stellar Ed25519 public address (G...)
+    CustomerPortalReceipt:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        subscription_id:
+          type: string
+          format: uuid
+        plan_name:
+          type: string
+        merchant_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        tx_hash:
+          type: string
+        transaction_url:
+          type:
+          - string
+          - 'null'
+          format: uri
+        download_url:
+          type: string
+    CustomerPortalTransaction:
+      type: object
+      required:
+      - transaction_xdr
+      - network_passphrase
+      - subscription_id
+      properties:
+        transaction_xdr:
+          type: string
+          description: Unsigned prepared Soroban transaction envelope, Base64 XDR.
+        network_passphrase:
+          type: string
+        subscription_id:
+          type: string
+          format: uuid
     ApiKey:
       type: object
       properties:
