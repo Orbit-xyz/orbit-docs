@@ -27,7 +27,9 @@ content/docs/             # all pages (MDX)
   meta.json               # sidebar order and section headers
 components/mdx.tsx        # Note, Warning, Steps, Tabs, Cards, ParamField, Endpoint...
 components/mermaid.tsx    # client-side Mermaid diagrams (theme-aware)
-lib/                      # source loader, nav config
+lib/                      # source loader, nav config, docs checks
+scripts/                  # command-line checks run in CI
+data/                     # contract ABI pinned from Orbit-xyz/Orbit
 public/openapi.yaml       # Merchant API spec
 ```
 
@@ -40,6 +42,7 @@ npm install
 npm run dev           # http://localhost:3000
 npm run types:check   # generated routes and TypeScript validation
 npm test              # unit tests and docs link/frontmatter checks
+npm run check:contracts  # contract pages against the pinned ABI
 npm run build         # production build, validates every docs page
 ```
 

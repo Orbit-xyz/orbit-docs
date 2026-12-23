@@ -1,0 +1,5 @@
+{
+  "repository": "Orbit-xyz/Orbit",
+  "commit": "3905bcc9f1079a6cd0a48180d7565178d4febc62",
+  "abiPath": "packages/contract-sdk/abi/orbit_soroban.abi.json"
+}

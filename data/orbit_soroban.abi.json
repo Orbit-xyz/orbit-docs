@@ -1,0 +1,3656 @@
+{
+  "contract": "orbit_soroban",
+  "wasm": "contracts/soroban/target/wasm32v1-none/release/orbit_contract.wasm",
+  "generatedBy": "apps/backend/scripts/inspect-contract.js",
+  "sorobanSdk": "27.0.6",
+  "structs": {
+    "BadgeData": {
+      "fields": [
+        {
+          "name": "active",
+          "type": "bool"
+        },
+        {
+          "name": "expiration_timestamp",
+          "type": "u64"
+        },
+        {
+          "name": "subscriber_id",
+          "type": "u32"
+        },
+        {
+          "name": "tier",
+          "type": "u32"
+        }
+      ]
+    },
+    "BasketVaultData": {
+      "fields": [
+        {
+          "name": "amounts_per_interval",
+          "type": "vec<i128>"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "last_pull_timestamp",
+          "type": "u64"
+        },
+        {
+          "name": "tokens",
+          "type": "vec<address>"
+        }
+      ]
+    },
+    "BatchPullResult": {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "subscriber",
+          "type": "address"
+        },
+        {
+          "name": "success",
+          "type": "bool"
+        }
+      ]
+    },
+    "CompetitiveBounty": {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "cancelled",
+          "type": "bool"
+        },
+        {
+          "name": "claimed_by",
+          "type": "option<address>"
+        },
+        {
+          "name": "creator",
+          "type": "address"
+        },
+        {
+          "name": "expires_at_ledger",
+          "type": "u32"
+        },
+        {
+          "name": "proof_hash",
+          "type": "bytes<32>"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        }
+      ]
+    },
+    "DelegatedVaultAuth": {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "expiry_ledger",
+          "type": "u32"
+        },
+        {
+          "name": "interval_ledgers",
+          "type": "u32"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "signature",
+          "type": "bytes<64>"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "user",
+          "type": "address"
+        }
+      ]
+    },
+    "DelegatedVaultAuthorization": {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "expiry_ledger",
+          "type": "u32"
+        },
+        {
+          "name": "interval_ledgers",
+          "type": "u32"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "user",
+          "type": "address"
+        }
+      ]
+    },
+    "DisputeBondRecord": {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "claimant",
+          "type": "address"
+        }
+      ]
+    },
+    "ElasticityData": {
+      "fields": [
+        {
+          "name": "carried_overdraft",
+          "type": "i128"
+        },
+        {
+          "name": "epoch_overdraft",
+          "type": "i128"
+        },
+        {
+          "name": "overdraft_percentage",
+          "type": "u32"
+        }
+      ]
+    },
+    "EscrowHold": {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "arbitrator",
+          "type": "address"
+        },
+        {
+          "name": "dispute_started_ledger",
+          "type": "u32"
+        },
+        {
+          "name": "dispute_timeout_ledgers",
+          "type": "u32"
+        },
+        {
+          "name": "disputed",
+          "type": "bool"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "release_at",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "user",
+          "type": "address"
+        }
+      ]
+    },
+    "GasSubsidyPool": {
+      "fields": [
+        {
+          "name": "balance",
+          "type": "i128"
+        },
+        {
+          "name": "locked",
+          "type": "bool"
+        },
+        {
+          "name": "max_subsidy_per_handshake",
+          "type": "i128"
+        },
+        {
+          "name": "native_token",
+          "type": "address"
+        },
+        {
+          "name": "next_nonce",
+          "type": "u64"
+        },
+        {
+          "name": "sponsor",
+          "type": "address"
+        }
+      ]
+    },
+    "LoyaltyDiscountTier": {
+      "fields": [
+        {
+          "name": "cycle_count",
+          "type": "u32"
+        },
+        {
+          "name": "discount_bps",
+          "type": "u32"
+        }
+      ]
+    },
+    "LoyaltyStake": {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "lock_until",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        }
+      ]
+    },
+    "LoyaltyTier": {
+      "fields": [
+        {
+          "name": "discount_bps",
+          "type": "u32"
+        },
+        {
+          "name": "min_lock_amount",
+          "type": "i128"
+        }
+      ]
+    },
+    "MerklePayrollData": {
+      "fields": [
+        {
+          "name": "claimed_amount",
+          "type": "i128"
+        },
+        {
+          "name": "expiration_timestamp",
+          "type": "u64"
+        },
+        {
+          "name": "merkle_root",
+          "type": "bytes<32>"
+        },
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "total_deposited",
+          "type": "i128"
+        }
+      ]
+    },
+    "MeteredVaultData": {
+      "fields": [
+        {
+          "name": "current_epoch_start",
+          "type": "u64"
+        },
+        {
+          "name": "epoch_spent",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "max_amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        }
+      ]
+    },
+    "MilestoneEscrow": {
+      "fields": [
+        {
+          "name": "arbiter",
+          "type": "address"
+        },
+        {
+          "name": "contractor",
+          "type": "address"
+        },
+        {
+          "name": "employer",
+          "type": "address"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "milestone_amounts",
+          "type": "vec<i128>"
+        },
+        {
+          "name": "released",
+          "type": "vec<bool>"
+        },
+        {
+          "name": "released_amount",
+          "type": "i128"
+        },
+        {
+          "name": "status",
+          "type": "MilestoneEscrowStatus"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "total_amount",
+          "type": "i128"
+        }
+      ]
+    },
+    "MilestoneInput": {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "deliverable_url",
+          "type": "string"
+        },
+        {
+          "name": "due_timestamp",
+          "type": "u64"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        }
+      ]
+    },
+    "MilestoneProject": {
+      "fields": [
+        {
+          "name": "contractor",
+          "type": "address"
+        },
+        {
+          "name": "escrowed",
+          "type": "i128"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "released_amount",
+          "type": "i128"
+        },
+        {
+          "name": "stages",
+          "type": "vec<MilestoneStage>"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        }
+      ]
+    },
+    "MilestoneStage": {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "deliverable_url",
+          "type": "string"
+        },
+        {
+          "name": "due_timestamp",
+          "type": "u64"
+        },
+        {
+          "name": "proof_url",
+          "type": "string"
+        },
+        {
+          "name": "released",
+          "type": "bool"
+        },
+        {
+          "name": "review_feedback",
+          "type": "string"
+        },
+        {
+          "name": "submitted",
+          "type": "bool"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        }
+      ]
+    },
+    "PauseState": {
+      "fields": [
+        {
+          "name": "paused",
+          "type": "bool"
+        },
+        {
+          "name": "paused_at",
+          "type": "u64"
+        }
+      ]
+    },
+    "PaymentSplit": {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "recipient",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        }
+      ]
+    },
+    "PayrollEscrow": {
+      "fields": [
+        {
+          "name": "claimed_amount",
+          "type": "i128"
+        },
+        {
+          "name": "expiration_timestamp",
+          "type": "u64"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "recipient",
+          "type": "address"
+        },
+        {
+          "name": "reclaimed",
+          "type": "bool"
+        },
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "total_deposited",
+          "type": "i128"
+        }
+      ]
+    },
+    "PayrollProposal": {
+      "fields": [
+        {
+          "name": "approvals",
+          "type": "vec<address>"
+        },
+        {
+          "name": "approvers",
+          "type": "vec<address>"
+        },
+        {
+          "name": "executed",
+          "type": "bool"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "required_approvals",
+          "type": "u32"
+        },
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "splits",
+          "type": "vec<PaymentSplit>"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        }
+      ]
+    },
+    "PlanData": {
+      "fields": [
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "is_active",
+          "type": "bool"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        }
+      ]
+    },
+    "ProtocolFeeConfig": {
+      "fields": [
+        {
+          "name": "fee_bps",
+          "type": "u32"
+        },
+        {
+          "name": "treasury",
+          "type": "address"
+        }
+      ]
+    },
+    "RevenuePool": {
+      "fields": [
+        {
+          "name": "shareholders",
+          "type": "vec<tuple<address,u32>>"
+        },
+        {
+          "name": "total_shares",
+          "type": "u32"
+        },
+        {
+          "name": "undistributed_balance",
+          "type": "i128"
+        }
+      ]
+    },
+    "RevenuePoolState": {
+      "fields": [
+        {
+          "name": "acc_per_share",
+          "type": "i128"
+        },
+        {
+          "name": "owner",
+          "type": "address"
+        },
+        {
+          "name": "pool",
+          "type": "RevenuePool"
+        },
+        {
+          "name": "scaled_remainder",
+          "type": "i128"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        }
+      ]
+    },
+    "RevenueSplit": {
+      "fields": [
+        {
+          "name": "bps",
+          "type": "u32"
+        },
+        {
+          "name": "recipient",
+          "type": "address"
+        }
+      ]
+    },
+    "SignerSignature": {
+      "fields": [
+        {
+          "name": "signature",
+          "type": "bytes<64>"
+        },
+        {
+          "name": "signer",
+          "type": "address"
+        }
+      ]
+    },
+    "TimelockEntry": {
+      "fields": [
+        {
+          "name": "data",
+          "type": "bytes"
+        },
+        {
+          "name": "execute_after",
+          "type": "u64"
+        },
+        {
+          "name": "param_name",
+          "type": "symbol"
+        },
+        {
+          "name": "queued_at",
+          "type": "u64"
+        }
+      ]
+    },
+    "VaultData": {
+      "fields": [
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "created_ledger",
+          "type": "u32"
+        },
+        {
+          "name": "early_cancellation_fee",
+          "type": "i128"
+        },
+        {
+          "name": "expiration_ledger",
+          "type": "u32"
+        },
+        {
+          "name": "grace_period_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "initial_timestamp",
+          "type": "u64"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "is_paused",
+          "type": "bool"
+        },
+        {
+          "name": "last_pull_timestamp",
+          "type": "u64"
+        },
+        {
+          "name": "lifetime_cap_amount",
+          "type": "i128"
+        },
+        {
+          "name": "loyalty_discount_schedule",
+          "type": "vec<LoyaltyDiscountTier>"
+        },
+        {
+          "name": "min_commitment_ledgers",
+          "type": "u64"
+        },
+        {
+          "name": "payment_status",
+          "type": "u32"
+        },
+        {
+          "name": "pull_sequence",
+          "type": "u64"
+        },
+        {
+          "name": "settled_cycle_count",
+          "type": "u32"
+        },
+        {
+          "name": "setup_fee",
+          "type": "i128"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "total_pulled_amount",
+          "type": "i128"
+        },
+        {
+          "name": "trial_end_timestamp",
+          "type": "u64"
+        }
+      ]
+    },
+    "VaultRateLimit": {
+      "fields": [
+        {
+          "name": "max_cumulative_amount",
+          "type": "i128"
+        },
+        {
+          "name": "window_duration_ledgers",
+          "type": "u32"
+        },
+        {
+          "name": "window_spent",
+          "type": "i128"
+        },
+        {
+          "name": "window_start_ledger",
+          "type": "u32"
+        }
+      ]
+    },
+    "VaultRecoveryRequest": {
+      "fields": [
+        {
+          "name": "execute_after",
+          "type": "u64"
+        },
+        {
+          "name": "initiated_at",
+          "type": "u64"
+        },
+        {
+          "name": "recovery_address",
+          "type": "address"
+        },
+        {
+          "name": "was_paused",
+          "type": "bool"
+        }
+      ]
+    },
+    "YieldStrategyConfig": {
+      "fields": [
+        {
+          "name": "liquidity_buffer",
+          "type": "i128"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "total_deployed",
+          "type": "i128"
+        },
+        {
+          "name": "yield_pool",
+          "type": "option<address>"
+        }
+      ]
+    }
+  },
+  "unions": [
+    "MilestoneEscrowStatus"
+  ],
+  "functions": [
+    {
+      "name": "approve_and_release_milestone",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "project_id",
+          "type": "u64"
+        },
+        {
+          "name": "stage_index",
+          "type": "u32"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "approve_milestone",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "employer",
+          "type": "address"
+        },
+        {
+          "name": "escrow_id",
+          "type": "u64"
+        },
+        {
+          "name": "milestone_index",
+          "type": "u32"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "approve_payroll_proposal",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "approver",
+          "type": "address"
+        },
+        {
+          "name": "proposal_id",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "approve_swap_router",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "router",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "batch_create_vaults_delegated",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "authorizations",
+          "type": "vec<DelegatedVaultAuth>"
+        }
+      ],
+      "output": {
+        "type": "u32"
+      }
+    },
+    {
+      "name": "batch_disburse",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "splits",
+          "type": "vec<PaymentSplit>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "batch_disburse_delegated",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "deadline_ledger",
+          "type": "u32"
+        },
+        {
+          "name": "signature",
+          "type": "bytes"
+        },
+        {
+          "name": "public_key",
+          "type": "bytes"
+        },
+        {
+          "name": "splits",
+          "type": "vec<PaymentSplit>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "batch_disburse_multisig",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "batch_id",
+          "type": "u64"
+        },
+        {
+          "name": "signatures",
+          "type": "vec<SignerSignature>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "batch_pause_vaults",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "subscribers",
+          "type": "vec<address>"
+        }
+      ],
+      "output": {
+        "type": "u32"
+      }
+    },
+    {
+      "name": "batch_pull_funds",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "subscribers",
+          "type": "vec<address>"
+        }
+      ],
+      "output": {
+        "type": "vec<BatchPullResult>"
+      }
+    },
+    {
+      "name": "batch_renew_vaults",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchants",
+          "type": "vec<address>"
+        },
+        {
+          "name": "extension_ledgers",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "batch_unpause_vaults",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "subscribers",
+          "type": "vec<address>"
+        }
+      ],
+      "output": {
+        "type": "u32"
+      }
+    },
+    {
+      "name": "bump_vault_ttl",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "cancel_batch_payroll",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "batch_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "i128"
+      }
+    },
+    {
+      "name": "cancel_recovery",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "cancel_stream",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "cancel_vault",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "cancel_vault_with_signature",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "deadline",
+          "type": "u64"
+        },
+        {
+          "name": "signature",
+          "type": "bytes<64>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "claim_admin",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "new_admin",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "claim_escrow_funds",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "pull_id",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "claim_expired_dispute",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "escrow_id",
+          "type": "u64"
+        },
+        {
+          "name": "caller",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "claim_merkle_payroll",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "claim_id",
+          "type": "u64"
+        },
+        {
+          "name": "recipient",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "proof",
+          "type": "vec<bytes<32>>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "claim_payroll_escrow",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "recipient",
+          "type": "address"
+        },
+        {
+          "name": "payroll_id",
+          "type": "u64"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "claim_reward",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "claimant",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "proof",
+          "type": "vec<bytes<32>>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "claim_shareholder_dividends",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "shareholder",
+          "type": "address"
+        },
+        {
+          "name": "pool_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "i128"
+      }
+    },
+    {
+      "name": "clear_revenue_splits",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "clear_swap",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "commit_bounty_claim",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "claimant",
+          "type": "address"
+        },
+        {
+          "name": "bounty_id",
+          "type": "u64"
+        },
+        {
+          "name": "commitment_hash",
+          "type": "bytes<32>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "configure_cancellation_terms",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "min_commitment_ledgers",
+          "type": "u64"
+        },
+        {
+          "name": "early_cancellation_fee",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "configure_escrow",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "arbitrator",
+          "type": "address"
+        },
+        {
+          "name": "escrow_window_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "dispute_timeout_ledgers",
+          "type": "u32"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "configure_gas_subsidy",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "native_token",
+          "type": "address"
+        },
+        {
+          "name": "sponsor",
+          "type": "address"
+        },
+        {
+          "name": "max_subsidy_per_handshake",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "configure_loyalty_tiers",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "tiers",
+          "type": "vec<LoyaltyTier>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "configure_swap",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "payment_token",
+          "type": "address"
+        },
+        {
+          "name": "router",
+          "type": "address"
+        },
+        {
+          "name": "max_input_amount",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "configure_vault_limits",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "expiration_ledger",
+          "type": "u32"
+        },
+        {
+          "name": "lifetime_cap_amount",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "configure_vault_loyalty_schedule",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "tiers",
+          "type": "vec<LoyaltyDiscountTier>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "configure_vault_rate_limit",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "window_duration_ledgers",
+          "type": "u32"
+        },
+        {
+          "name": "max_cumulative_amount",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "configure_yield_strategy",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address"
+        },
+        {
+          "name": "yield_pool",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "liquidity_buffer",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_basket_vault",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "tokens",
+          "type": "vec<address>"
+        },
+        {
+          "name": "amounts",
+          "type": "vec<i128>"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_bounty",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "creator",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "proof_hash",
+          "type": "bytes<32>"
+        },
+        {
+          "name": "expires_at_ledger",
+          "type": "u32"
+        }
+      ],
+      "output": {
+        "type": "u64"
+      }
+    },
+    {
+      "name": "create_elastic_metered_vault",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "max_amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "overdraft_percentage",
+          "type": "u32"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_merkle_payroll",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "merkle_root",
+          "type": "bytes<32>"
+        },
+        {
+          "name": "total_amount",
+          "type": "i128"
+        },
+        {
+          "name": "duration_seconds",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "u64"
+      }
+    },
+    {
+      "name": "create_metered_vault",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "max_amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_milestone_escrow",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "employer",
+          "type": "address"
+        },
+        {
+          "name": "contractor",
+          "type": "address"
+        },
+        {
+          "name": "arbiter",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "total_amount",
+          "type": "i128"
+        },
+        {
+          "name": "milestone_amounts",
+          "type": "vec<i128>"
+        }
+      ],
+      "output": {
+        "type": "u64"
+      }
+    },
+    {
+      "name": "create_milestone_project",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "contractor",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "input_stages",
+          "type": "vec<MilestoneInput>"
+        }
+      ],
+      "output": {
+        "type": "u64"
+      }
+    },
+    {
+      "name": "create_payroll_escrow",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "recipient",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "expiration_timestamp",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "u64"
+      }
+    },
+    {
+      "name": "create_revenue_pool",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address"
+        },
+        {
+          "name": "pool_id",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "shareholders",
+          "type": "vec<tuple<address,u32>>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_sponsored_vault",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "subsidy_amount",
+          "type": "i128"
+        },
+        {
+          "name": "nonce",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_stream",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "recipient",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "deposit_amount",
+          "type": "i128"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        },
+        {
+          "name": "stop_time",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "u64"
+      }
+    },
+    {
+      "name": "create_vault",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_vault_delegated",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "authorization",
+          "type": "DelegatedVaultAuthorization"
+        },
+        {
+          "name": "signature",
+          "type": "bytes<64>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_vault_from_plan",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "plan_id",
+          "type": "string"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_vault_trial_setup_fee",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "trial_duration_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "setup_fee",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_vault_with_grace_period",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "grace_period_seconds",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_vault_with_limits",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "expiration_ledger",
+          "type": "u32"
+        },
+        {
+          "name": "lifetime_cap_amount",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_vault_with_recovery",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "recovery_address",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_vault_with_setup_fee",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "setup_fee",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_vault_with_signature",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "deadline",
+          "type": "u64"
+        },
+        {
+          "name": "signature",
+          "type": "bytes<64>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_vault_with_swap",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "payment_token",
+          "type": "address"
+        },
+        {
+          "name": "settlement_token",
+          "type": "address"
+        },
+        {
+          "name": "router",
+          "type": "address"
+        },
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "max_input_amount",
+          "type": "i128"
+        },
+        {
+          "name": "payment_allowance",
+          "type": "i128"
+        },
+        {
+          "name": "allowance_live_until_ledger",
+          "type": "u32"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "create_vault_with_trial",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "trial_duration_seconds",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "deactivate_plan",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "plan_id",
+          "type": "string"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "deploy_idle_capital",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "deposit_gas_subsidy",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "deposit_to_pool",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "pool_id",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "dispute_milestone_escrow",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "escrow_id",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "emergency_unwind_yield",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "execute_param_update",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address"
+        },
+        {
+          "name": "param_name",
+          "type": "symbol"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "execute_payroll_proposal",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "proposal_id",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "execute_vault_recovery",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "recovery_address",
+          "type": "address"
+        },
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "get_admin",
+      "mutating": false,
+      "inputs": [],
+      "output": {
+        "type": "option<address>"
+      }
+    },
+    {
+      "name": "get_basket_vault",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "option<BasketVaultData>"
+      }
+    },
+    {
+      "name": "get_bounty",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "bounty_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "option<CompetitiveBounty>"
+      }
+    },
+    {
+      "name": "get_escrow",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "pull_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "option<EscrowHold>"
+      }
+    },
+    {
+      "name": "get_gas_subsidy_pool",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "option<GasSubsidyPool>"
+      }
+    },
+    {
+      "name": "get_loyalty_stake",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "option<LoyaltyStake>"
+      }
+    },
+    {
+      "name": "get_loyalty_tiers",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "option<vec<LoyaltyTier>>"
+      }
+    },
+    {
+      "name": "get_merchant_vaults_batch",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "users",
+          "type": "vec<address>"
+        }
+      ],
+      "output": {
+        "type": "vec<option<VaultData>>"
+      }
+    },
+    {
+      "name": "get_merkle_payroll",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "claim_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "option<MerklePayrollData>"
+      }
+    },
+    {
+      "name": "get_metered_elasticity",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "option<ElasticityData>"
+      }
+    },
+    {
+      "name": "get_metered_vault",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "option<MeteredVaultData>"
+      }
+    },
+    {
+      "name": "get_milestone_dispute_bond",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "escrow_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "option<DisputeBondRecord>"
+      }
+    },
+    {
+      "name": "get_milestone_escrow",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "escrow_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "option<MilestoneEscrow>"
+      }
+    },
+    {
+      "name": "get_milestone_project",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "project_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "option<MilestoneProject>"
+      }
+    },
+    {
+      "name": "get_pause_state",
+      "mutating": false,
+      "inputs": [],
+      "output": {
+        "type": "PauseState"
+      }
+    },
+    {
+      "name": "get_payroll_escrow",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "payroll_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "option<PayrollEscrow>"
+      }
+    },
+    {
+      "name": "get_payroll_proposal",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "proposal_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "option<PayrollProposal>"
+      }
+    },
+    {
+      "name": "get_plan",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "plan_id",
+          "type": "string"
+        }
+      ],
+      "output": {
+        "type": "option<PlanData>"
+      }
+    },
+    {
+      "name": "get_protocol_fee",
+      "mutating": false,
+      "inputs": [],
+      "output": {
+        "type": "option<ProtocolFeeConfig>"
+      }
+    },
+    {
+      "name": "get_queued_param",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "param_name",
+          "type": "symbol"
+        }
+      ],
+      "output": {
+        "type": "option<TimelockEntry>"
+      }
+    },
+    {
+      "name": "get_revenue_pool",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "pool_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "option<RevenuePoolState>"
+      }
+    },
+    {
+      "name": "get_revenue_splits",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "vec<RevenueSplit>"
+      }
+    },
+    {
+      "name": "get_reward_admin",
+      "mutating": false,
+      "inputs": [],
+      "output": {
+        "type": "option<address>"
+      }
+    },
+    {
+      "name": "get_reward_root",
+      "mutating": false,
+      "inputs": [],
+      "output": {
+        "type": "option<bytes<32>>"
+      }
+    },
+    {
+      "name": "get_subscriber_badge",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "option<BadgeData>"
+      }
+    },
+    {
+      "name": "get_subscriber_bitmap_chunk",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "chunk_index",
+          "type": "u32"
+        }
+      ],
+      "output": {
+        "type": "bytes<32>"
+      }
+    },
+    {
+      "name": "get_user_nonce",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "u64"
+      }
+    },
+    {
+      "name": "get_user_owed_balance",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "token",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "i128"
+      }
+    },
+    {
+      "name": "get_vault",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "option<VaultData>"
+      }
+    },
+    {
+      "name": "get_vault_rate_limit",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "option<VaultRateLimit>"
+      }
+    },
+    {
+      "name": "get_vault_recovery",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "option<VaultRecoveryRequest>"
+      }
+    },
+    {
+      "name": "get_vaults_batch",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchants",
+          "type": "vec<address>"
+        }
+      ],
+      "output": {
+        "type": "vec<option<VaultData>>"
+      }
+    },
+    {
+      "name": "get_yield_strategy",
+      "mutating": false,
+      "inputs": [],
+      "output": {
+        "type": "option<YieldStrategyConfig>"
+      }
+    },
+    {
+      "name": "initiate_vault_recovery",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "recovery_address",
+          "type": "address"
+        },
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "is_merkle_leaf_claimed",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "claim_id",
+          "type": "u64"
+        },
+        {
+          "name": "recipient",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        }
+      ],
+      "output": {
+        "type": "bool"
+      }
+    },
+    {
+      "name": "is_paused",
+      "mutating": false,
+      "inputs": [],
+      "output": {
+        "type": "bool"
+      }
+    },
+    {
+      "name": "is_reward_claimed",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "claimant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "bool"
+      }
+    },
+    {
+      "name": "is_subscriber_active",
+      "mutating": false,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "bool"
+      }
+    },
+    {
+      "name": "mark_subscription_default",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": {
+        "type": "bool"
+      }
+    },
+    {
+      "name": "merchant_cancel_vault",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "user",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "mutual_escrow_settlement",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "escrow_id",
+          "type": "u64"
+        },
+        {
+          "name": "employer_split",
+          "type": "i128"
+        },
+        {
+          "name": "contractor_split",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "pause",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "caller",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "pause_vault",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "propose_admin",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "current_admin",
+          "type": "address"
+        },
+        {
+          "name": "new_admin",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "propose_batch_disburse",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "splits",
+          "type": "vec<PaymentSplit>"
+        },
+        {
+          "name": "required_approvals",
+          "type": "u32"
+        },
+        {
+          "name": "approvers",
+          "type": "vec<address>"
+        }
+      ],
+      "output": {
+        "type": "u64"
+      }
+    },
+    {
+      "name": "propose_batch_disburse_multisig",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "splits",
+          "type": "vec<PaymentSplit>"
+        },
+        {
+          "name": "required_approvals",
+          "type": "u32"
+        },
+        {
+          "name": "approvers",
+          "type": "vec<address>"
+        },
+        {
+          "name": "expiration_ledger",
+          "type": "u32"
+        }
+      ],
+      "output": {
+        "type": "u64"
+      }
+    },
+    {
+      "name": "prune_vault",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "caller",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "pull_basket_funds",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "pull_funds",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "pull_metered_funds",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "queue_param_update",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address"
+        },
+        {
+          "name": "param_name",
+          "type": "symbol"
+        },
+        {
+          "name": "new_value",
+          "type": "bytes"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "raise_dispute",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "pull_id",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "reclaim_expired_bounty",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "bounty_id",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "reclaim_merkle_payroll",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "claim_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "i128"
+      }
+    },
+    {
+      "name": "reclaim_paused_vault",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "reclaim_unclaimed_payroll",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "payroll_id",
+          "type": "u64"
+        }
+      ],
+      "output": {
+        "type": "i128"
+      }
+    },
+    {
+      "name": "record_failed_pull",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "user",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "redeem_yield_principal",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "refund_subscriber",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "refund_amount",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "register_plan",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "plan_id",
+          "type": "string"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount_per_interval",
+          "type": "i128"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "request_milestone_changes",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "project_id",
+          "type": "u64"
+        },
+        {
+          "name": "stage_index",
+          "type": "u32"
+        },
+        {
+          "name": "feedback",
+          "type": "string"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "resolve_dispute",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "arbiter",
+          "type": "address"
+        },
+        {
+          "name": "escrow_id",
+          "type": "u64"
+        },
+        {
+          "name": "employer_split",
+          "type": "i128"
+        },
+        {
+          "name": "contractor_split",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "resolve_dispute_with_ruling",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "arbiter",
+          "type": "address"
+        },
+        {
+          "name": "escrow_id",
+          "type": "u64"
+        },
+        {
+          "name": "employer_split",
+          "type": "i128"
+        },
+        {
+          "name": "contractor_split",
+          "type": "i128"
+        },
+        {
+          "name": "frivolous",
+          "type": "bool"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "resolve_pull_dispute",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "arbitrator",
+          "type": "address"
+        },
+        {
+          "name": "pull_id",
+          "type": "u64"
+        },
+        {
+          "name": "refund_percentage",
+          "type": "u32"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "resume_vault",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "reveal_bounty_claim",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "claimant",
+          "type": "address"
+        },
+        {
+          "name": "bounty_id",
+          "type": "u64"
+        },
+        {
+          "name": "proof",
+          "type": "bytes"
+        },
+        {
+          "name": "secret_salt",
+          "type": "bytes<32>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "revoke_swap_router",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "router",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "set_admin",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "caller",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "set_protocol_fee",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "fee_bps",
+          "type": "u32"
+        },
+        {
+          "name": "treasury",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "set_revenue_splits",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "splits",
+          "type": "vec<RevenueSplit>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "set_reward_root",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "root",
+          "type": "bytes<32>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "set_subscriber_tier",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "tier",
+          "type": "u32"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "stake_loyalty_tokens",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "lock_duration_seconds",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "submit_milestone_deliverable",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "contractor",
+          "type": "address"
+        },
+        {
+          "name": "project_id",
+          "type": "u64"
+        },
+        {
+          "name": "stage_index",
+          "type": "u32"
+        },
+        {
+          "name": "proof_url",
+          "type": "string"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "switch_vault_plan",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "plan_id",
+          "type": "string"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "unpause",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "caller",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "unstake_loyalty_tokens",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "update_vault",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "new_amount",
+          "type": "i128"
+        },
+        {
+          "name": "new_interval_ledgers",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "update_vault_terms",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "new_amount",
+          "type": "i128"
+        },
+        {
+          "name": "new_interval_seconds",
+          "type": "u64"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "upgrade",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "new_wasm_hash",
+          "type": "bytes<32>"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "withdraw_from_stream",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    },
+    {
+      "name": "withdraw_gas_subsidy",
+      "mutating": true,
+      "inputs": [
+        {
+          "name": "merchant",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        }
+      ],
+      "output": null
+    }
+  ]
+}

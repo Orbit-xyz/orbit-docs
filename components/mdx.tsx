@@ -6,6 +6,7 @@ import { Card as FdCard, Cards } from 'fumadocs-ui/components/card';
 import { Step as FdStep, Steps } from 'fumadocs-ui/components/steps';
 import { Tab as FdTab, Tabs as FdTabs } from 'fumadocs-ui/components/tabs';
 import { Children, isValidElement, type ReactNode } from 'react';
+import { ContractCoverage } from '@/components/contract-coverage';
 import { Mermaid } from '@/components/mermaid';
 import { OpenApiPlayground } from '@/components/openapi-playground';
 import { UnitConverter } from '@/components/unit-converter';
@@ -118,6 +119,7 @@ export function getMDXComponents(components?: MDXComponents) {
     Tab,
     ParamField,
     Endpoint,
+    ContractCoverage,
     Mermaid,
     OpenApiPlayground,
     UnitConverter,

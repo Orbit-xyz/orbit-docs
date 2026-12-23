@@ -1,6 +1,6 @@
 ---
 title: "OrbitContract"
-description: "A no_std Soroban contract for recurring billing, payroll and escrow: 147 entrypoints, persistent vault storage and a two-step protocol admin."
+description: "A no_std Soroban contract for recurring billing, payroll and escrow: 150 entrypoints, persistent vault storage and a two-step protocol admin."
 ---
 
 | | |
@@ -9,7 +9,7 @@ description: "A no_std Soroban contract for recurring billing, payroll and escro
 | SDK | `soroban-sdk 27.0.6` |
 | Target | `wasm32v1-none` |
 | Testnet ID | [`CAZBZBUWBSQYK2RZ6WHMXVDLIQHSU5WD7ANZYL6HLNSCRUOTNYCDYQNG`](https://stellar.expert/explorer/testnet/contract/CAZBZBUWBSQYK2RZ6WHMXVDLIQHSU5WD7ANZYL6HLNSCRUOTNYCDYQNG) |
-| Entrypoints | 147 on `main`, grouped [below](#all-entrypoints) |
+| Entrypoints | 150 on `main`, grouped [below](#all-entrypoints). See which have a reference page in [Coverage](/contracts/coverage) |
 | Admin | One protocol admin. See [Protocol admin](#protocol-admin) |
 | Errors | Typed codes `300` to `320` plus string panics. See [Errors](/contracts/errors) |
 | Events | `vault_created`, `funds_pulled`, `batch_disbursed`, `vault_cancelled` and many feature events. See [Events](/contracts/events) |
@@ -87,10 +87,10 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
     `pull_funds`, `batch_pull_funds`, `set_revenue_splits`, `clear_revenue_splits`, `get_revenue_splits`
   </Accordion>
 
-  <Accordion title="Plans (3)">
-    Register a plan on-chain so subscribers can open a vault from it with `create_vault_from_plan`. Each has its own page: [`register_plan`](/contracts/register-plan), [`deactivate_plan`](/contracts/deactivate-plan), [`get_plan`](/contracts/get-plan) and [`create_vault_from_plan`](/contracts/create-vault-from-plan).
+  <Accordion title="Plans (4)">
+    Register a plan on-chain so subscribers can open a vault from it with `create_vault_from_plan`, or move an existing vault to another of the merchant's active plans with `switch_vault_plan`. Reference pages: [`register_plan`](/contracts/register-plan), [`deactivate_plan`](/contracts/deactivate-plan), [`get_plan`](/contracts/get-plan) and [`create_vault_from_plan`](/contracts/create-vault-from-plan).
 
-    `register_plan`, `deactivate_plan`, `get_plan`
+    `register_plan`, `deactivate_plan`, `get_plan`, `switch_vault_plan`
   </Accordion>
 
   <Accordion title="Subscriber status and loyalty (10)">
@@ -165,10 +165,10 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
     `create_bounty`, `commit_bounty_claim`, `reveal_bounty_claim`, `reclaim_expired_bounty`, `get_bounty`
   </Accordion>
 
-  <Accordion title="Milestones (12)">
-    Milestone projects and milestone escrows that release funds per approved stage, with change requests, disputes and a dispute bond.
+  <Accordion title="Milestones (13)">
+    Milestone projects and milestone escrows that release funds per approved stage, with change requests, disputes, a dispute bond and a mutual settlement signed by both parties.
 
-    `create_milestone_project`, `submit_milestone_deliverable`, `request_milestone_changes`, `approve_and_release_milestone`, `get_milestone_project`, `create_milestone_escrow`, `approve_milestone`, `dispute_milestone_escrow`, `resolve_dispute_with_ruling`, `resolve_dispute`, `get_milestone_dispute_bond`, `get_milestone_escrow`
+    `create_milestone_project`, `submit_milestone_deliverable`, `request_milestone_changes`, `approve_and_release_milestone`, `get_milestone_project`, `create_milestone_escrow`, `approve_milestone`, `dispute_milestone_escrow`, `resolve_dispute_with_ruling`, `resolve_dispute`, `mutual_escrow_settlement`, `get_milestone_dispute_bond`, `get_milestone_escrow`
   </Accordion>
 
   <Accordion title="Revenue pools (4)">
@@ -177,10 +177,10 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
     `create_revenue_pool`, `deposit_to_pool`, `claim_shareholder_dividends`, `get_revenue_pool`
   </Accordion>
 
-  <Accordion title="Yield (5)">
-    Supply idle contract balances above a liquidity buffer to a configured lending market, and unwind them.
+  <Accordion title="Yield (6)">
+    Supply idle contract balances above a liquidity buffer to a configured lending market, and unwind them. Balances owed to users are never deployed.
 
-    `configure_yield_strategy`, `deploy_idle_capital`, `redeem_yield_principal`, `emergency_unwind_yield`, `get_yield_strategy`
+    `configure_yield_strategy`, `deploy_idle_capital`, `redeem_yield_principal`, `emergency_unwind_yield`, `get_yield_strategy`, `get_user_owed_balance`
   </Accordion>
 
   <Accordion title="Protocol admin (15)">

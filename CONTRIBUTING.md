@@ -4,7 +4,7 @@ Thanks for helping improve Orbit's developer documentation. This repository cont
 
 ## Local setup
 
-Use Node.js 22 or later and npm. From the repository root, install the locked dependencies and start the development server:
+Use Node.js 22.18 or later and npm. From the repository root, install the locked dependencies and start the development server:
 
 ```bash
 npm ci
@@ -54,12 +54,22 @@ The protocol code lives in [Orbit-xyz/Orbit](https://github.com/Orbit-xyz/Orbit)
 - **Widget, SDK & roadmap:** Keep `content/docs/checkout/` aligned with `packages/checkout-widget/` and `apps/frontend/`, document `@orbit/contract-sdk` changes, and move shipped items out of `Next` in `content/docs/roadmap.mdx`.
 - Link the upstream `Orbit-xyz/Orbit` PR or commit hash in your sync PR description.
 
+### Contract coverage check
+
+`npm run check:contracts` compares `content/docs/contracts/` with the ABI in `data/orbit_soroban.abi.json`. Results are shown on the [coverage page](https://orbit-docs-eta.vercel.app/contracts/coverage).
+
+- List every function a contract page documents under `entrypoints` in its frontmatter, and include its full `pub fn` signature in a `rust` code block.
+- The check fails when a page documents a function that is not in the ABI, or shows a signature that does not match it. Functions without a page do not fail the check.
+- To move to a newer ABI, copy the file at `abiPath` from `Orbit-xyz/Orbit` over `data/orbit_soroban.abi.json`, set `commit` in `data/orbit-upstream.json` to the commit you copied from, then fix any pages the check reports.
+
 ## Checks before opening a pull request
 
-Run both checks from the repository root:
+Run these checks from the repository root:
 
 ```bash
 npm run types:check
+npm test
+npm run check:contracts
 npm run build
 ```
 

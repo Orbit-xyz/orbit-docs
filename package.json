@@ -7,7 +7,8 @@
     "dev": "next dev",
     "start": "next start",
     "types:check": "next typegen && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:contracts": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-contract-coverage.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0",
