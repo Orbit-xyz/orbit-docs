@@ -1,0 +1,42 @@
+name: Tooling or Code Task
+description: Propose work on scripts, tests, CI, examples or site code
+title: "[Tooling]: "
+labels: ["enhancement", "type: code"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Coverage and drift checks (`scripts/`, `lib/`)
+        - Unit or browser tests
+        - CI workflows
+        - Runnable examples
+        - Site code (`app/`, `components/`)
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is missing, slow, untested or easy to get wrong today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe the change, the files it touches and any new dependency.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: |
+        - [ ] Covered by unit or browser tests
+        - [ ] Runs in CI, or explains why it should not
+        - [ ] `npm run types:check`, `npm test` and `npm run build` pass
+        - [ ] README or CONTRIBUTING updated if commands changed
+    validations:
+      required: true

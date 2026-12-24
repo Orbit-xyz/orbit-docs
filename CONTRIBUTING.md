@@ -80,9 +80,20 @@ npm run test:e2e
 
 The type check generates the Next.js route types and runs TypeScript validation. The production build compiles the site and its MDX pages. The GitHub Actions workflow runs these checks for pull requests and pushes to `main`.
 
+## Labels
+
+- `difficulty: easy`, `difficulty: medium` and `difficulty: hard` show how much context an issue needs. Start with `good first issue`.
+- `area: ...` shows which part of the docs or site it touches.
+- `type: code` marks work on scripts, tests, components or examples. `type: content` marks writing.
+
+Comment on an issue before you start, so two people do not work on the same one.
+
 ## Pull requests
 
 - Keep changes focused and explain the documentation problem they solve.
 - Update the relevant `meta.json` when adding or moving pages.
 - Include screenshots when a change affects the rendered UI.
 - Confirm that links, code samples, and API details match the current implementation.
+- Add an entry to `CHANGELOG.md` for changes readers or contributors will notice.
+
+Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report samples that could lose funds or leak keys privately, as described in [SECURITY.md](SECURITY.md).

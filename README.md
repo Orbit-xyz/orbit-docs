@@ -58,6 +58,8 @@ Pull requests and pushes to `main` run these checks on Node.js 22 using `npm ci`
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, documentation structure, MDX components, and the checks required before opening a pull request.
 
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report samples that could lose funds or leak keys through the [security policy](SECURITY.md), not a public issue. Recent changes are in the [changelog](CHANGELOG.md).
+
 ## License
 
 This project is licensed under the [MIT License](LICENSE), matching the license used by [Orbit-xyz/Orbit](https://github.com/Orbit-xyz/Orbit).
