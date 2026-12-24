@@ -16,6 +16,7 @@ Notable changes to the documentation site, newest first, grouped by week. Add an
 - Code of conduct, security policy, code owners and a tooling issue template.
 - A weekly run of the contract page samples and the whole quickstart on testnet.
 - A weekly comparison of the docs with the latest Orbit.
+- Project status in the README, with live coverage numbers.
 - OpenAPI linting, spell check, Lighthouse budgets and an 80% test coverage floor in CI.
 
 ### Fixed

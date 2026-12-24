@@ -57,6 +57,14 @@ test('coverage pages list documented and missing entries', async ({ page }) => {
   await expect(page.getByRole('cell', { name: '/plans', exact: true }).first()).toBeVisible();
 });
 
+test('README badges serve the coverage numbers', async ({ request }) => {
+  for (const name of ['contract-coverage', 'api-coverage']) {
+    const response = await request.get(`/badges/${name}.json`);
+    expect(await response.json()).toMatchObject({ schemaVersion: 1, message: expect.stringMatching(/^\d+ of \d+$/) });
+  }
+  expect((await request.get('/badges/nope.json')).status()).toBe(404);
+});
+
 test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

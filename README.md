@@ -12,6 +12,15 @@ This repo holds the documentation site. The protocol code lives in [Orbit-xyz/Or
 
 ---
 
+## Project status
+
+[![Contract functions documented](https://img.shields.io/endpoint?url=https%3A%2F%2Forbit-docs-eta.vercel.app%2Fbadges%2Fcontract-coverage.json&style=flat-square)](https://orbit-docs-eta.vercel.app/contracts/coverage)
+[![API routes documented](https://img.shields.io/endpoint?url=https%3A%2F%2Forbit-docs-eta.vercel.app%2Fbadges%2Fapi-coverage.json&style=flat-square)](https://orbit-docs-eta.vercel.app/api-reference/coverage)
+[![Docs checks](https://img.shields.io/github/actions/workflow/status/Orbit-xyz/orbit-docs/ci.yml?branch=main&style=flat-square&label=docs%20checks)](https://github.com/Orbit-xyz/orbit-docs/actions/workflows/ci.yml)
+[![Testnet samples](https://img.shields.io/github/actions/workflow/status/Orbit-xyz/orbit-docs/testnet.yml?branch=main&style=flat-square&label=testnet%20samples)](https://github.com/Orbit-xyz/orbit-docs/actions/workflows/testnet.yml)
+
+The coverage numbers come from the live site and change with every deploy. The coverage pages list what is still missing, which is a good place to find something to work on.
+
 ## Structure
 
 ```

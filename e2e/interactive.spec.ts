@@ -80,8 +80,11 @@ test('the theme switch changes the theme and remembers it', async ({ page }) => 
   await page.goto('/quickstart');
   const html = page.locator('html');
   await expect(html).toHaveClass(/light/);
-  await page.locator('[data-theme-toggle]:visible').first().click();
-  await expect(html).toHaveClass(/dark/);
+  // A click before hydration does nothing, so try again until the theme changes.
+  await expect(async () => {
+    await page.locator('[data-theme-toggle]:visible').first().click();
+    await expect(html).toHaveClass(/dark/, { timeout: 1_000 });
+  }).toPass();
   await page.reload();
   await expect(html).toHaveClass(/dark/);
 });
