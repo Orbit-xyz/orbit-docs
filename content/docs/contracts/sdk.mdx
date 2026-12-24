@@ -1,0 +1,104 @@
+---
+title: "Contract SDK"
+description: "Typed TypeScript client for every OrbitContract entrypoint, generated from the contract ABI."
+---
+
+`@orbit/contract-sdk` turns the contract ABI into one typed method per entrypoint. It encodes arguments to `ScVal` and decodes return values, so you do not build `xdr.ScVal` by hand.
+
+<Warning>
+  **Preview.** The package is not published to npm. It is TypeScript source in [`packages/contract-sdk`](https://github.com/Orbit-xyz/Orbit/tree/main/packages/contract-sdk) with no build step, so use it from a checkout of `Orbit-xyz/Orbit` with a bundler or runtime that compiles TypeScript. It covers every entrypoint on `main`, but the testnet deployment `CAZBZBUW...CDYQNG` exposes only `create_vault`, `pull_funds` and `batch_disburse`. Other methods fail there until the next redeploy.
+</Warning>
+
+## Install from a checkout
+
+```bash
+git clone https://github.com/Orbit-xyz/Orbit.git
+npm install ./Orbit/packages/contract-sdk @stellar/stellar-sdk
+```
+
+<Note>
+  At commit `3905bcc`, `src/webhooks.ts` ends with a stray `[executed on device: ...]` line that is not valid TypeScript, so importing the package fails. If your checkout has it, delete that last line.
+</Note>
+
+## Connect it to the network
+
+The client does not talk to the network itself. You pass it an `OrbitContractInvoker`, which receives the function name and encoded arguments, and returns the result. This one signs with a keypair and uses Soroban RPC:
+
+```ts
+import { Contract, Keypair, Networks, TransactionBuilder, rpc, type xdr } from '@stellar/stellar-sdk';
+import { createOrbitContractClient, type OrbitContractInvoker } from '@orbit/contract-sdk';
+
+const CONTRACT_ID = 'CAZBZBUWBSQYK2RZ6WHMXVDLIQHSU5WD7ANZYL6HLNSCRUOTNYCDYQNG';
+const server = new rpc.Server('https://soroban-testnet.stellar.org');
+
+function createInvoker(keypair: Keypair): OrbitContractInvoker {
+  return {
+    async invoke(functionName, args, options): Promise<xdr.ScVal | undefined> {
+      const account = await server.getAccount(keypair.publicKey());
+      const transaction = new TransactionBuilder(account, {
+        fee: '1000000',
+        networkPassphrase: Networks.TESTNET,
+      })
+        .addOperation(new Contract(CONTRACT_ID).call(functionName, ...args))
+        .setTimeout(60)
+        .build();
+
+      if (options.readOnly) {
+        const simulation = await server.simulateTransaction(transaction);
+        if (rpc.Api.isSimulationError(simulation)) throw new Error(simulation.error);
+        return simulation.result?.retval;
+      }
+
+      const prepared = await server.prepareTransaction(transaction);
+      prepared.sign(keypair);
+      const sent = await server.sendTransaction(prepared);
+      if (sent.status !== 'PENDING') throw new Error(`Transaction not accepted: ${sent.status}`);
+      const result = await server.pollTransaction(sent.hash);
+      if (result.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+        throw new Error(`Transaction ${sent.hash}: ${result.status}`);
+      }
+      return result.returnValue;
+    },
+  };
+}
+```
+
+In a browser, replace `prepared.sign(keypair)` with your wallet's signing call. Never ship a secret key to the client.
+
+## Call the contract
+
+Methods are the entrypoint names in camelCase. Arguments are one object whose keys match the contract's parameter names.
+
+```ts
+const orbit = createOrbitContractClient(createInvoker(subscriberKeypair));
+
+await orbit.createVault({
+  user: subscriberKeypair.publicKey(),
+  merchant: MERCHANT,
+  token: TOKEN,
+  amount_per_interval: 290_000_000n, // 29 USDC in raw units
+  interval_seconds: 2_592_000n, // 30 days
+});
+```
+
+- **Amounts** accept `bigint`, `number` or `string`. Use raw token units, and `bigint` for large values.
+- **Reads.** Methods for `get_*` and `is_*` entrypoints set `options.readOnly`, so the invoker only simulates them. Nothing is signed or charged.
+- **Missing values.** An entrypoint that returns `Option<T>` resolves to `null` when there is no value.
+- **Structs** come back typed, for example `getVault` returns `VaultData | null`.
+
+See each entrypoint's [reference page](/contracts/overview) for its rules, and [Coverage](/contracts/coverage) for all signatures.
+
+## Verify webhooks
+
+The package also exports `verifyOrbitWebhookSignature`. It checks the timestamp, nonce and HMAC signature, and throws if any is invalid. It uses `node:crypto`, so call it on the server.
+
+```ts
+import { verifyOrbitWebhookSignature } from '@orbit/contract-sdk';
+
+// rawBody must be the exact request body, before JSON parsing.
+verifyOrbitWebhookSignature(rawBody, headers, process.env.ORBIT_WEBHOOK_SECRET!, {
+  seenNonce: (nonce) => processedNonces.has(nonce),
+});
+```
+
+Requests older than 300 seconds are rejected. Change this with `toleranceSeconds`. The function does not store nonces: save the returned `nonce` yourself and check it in `seenNonce` to block replays. See [Webhooks](/api-reference/webhooks).

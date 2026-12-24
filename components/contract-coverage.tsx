@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { CoverageBar } from '@/components/coverage-bar';
 import { type EntrypointCoverage, loadCoverage } from '@/lib/contract-coverage';
 
 function EntrypointTable({ entries }: { entries: EntrypointCoverage[] }) {
@@ -52,12 +53,7 @@ export function ContractCoverage() {
         </a>
         .
       </p>
-      <progress
-        className="h-2 w-full accent-fd-foreground"
-        value={report.documented}
-        max={report.total}
-        aria-label="Documented entrypoints"
-      />
+      <CoverageBar value={report.documented} max={report.total} label="Documented entrypoints" />
       <h2 id="documented">Documented</h2>
       <EntrypointTable entries={documented} />
       <h2 id="not-documented-yet">Not documented yet</h2>

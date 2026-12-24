@@ -1,1 +1,1 @@
-{ "pages": ["overview", "authentication", "api-keys", "create-plan", "get-plan", "payment-links", "create-subscription", "list-subscribers", "trigger-pull", "submit-pull", "rate-limits", "idempotency", "errors", "coupons", "webhooks"] }
+{ "pages": ["overview", "authentication", "api-keys", "create-plan", "get-plan", "payment-links", "create-subscription", "list-subscribers", "trigger-pull", "submit-pull", "rate-limits", "idempotency", "errors", "coupons", "webhooks", "coverage"] }

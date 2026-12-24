@@ -54,23 +54,28 @@ The protocol code lives in [Orbit-xyz/Orbit](https://github.com/Orbit-xyz/Orbit)
 - **Widget, SDK & roadmap:** Keep `content/docs/checkout/` aligned with `packages/checkout-widget/` and `apps/frontend/`, document `@orbit/contract-sdk` changes, and move shipped items out of `Next` in `content/docs/roadmap.mdx`.
 - Link the upstream `Orbit-xyz/Orbit` PR or commit hash in your sync PR description.
 
-### Contract coverage check
+### Coverage checks
 
 `npm run check:contracts` compares `content/docs/contracts/` with the ABI in `data/orbit_soroban.abi.json`. Results are shown on the [coverage page](https://orbit-docs-eta.vercel.app/contracts/coverage).
 
 - List every function a contract page documents under `entrypoints` in its frontmatter, and include its full `pub fn` signature in a `rust` code block.
 - The check fails when a page documents a function that is not in the ABI, or shows a signature that does not match it. Functions without a page do not fail the check.
-- To move to a newer ABI, copy the file at `abiPath` from `Orbit-xyz/Orbit` over `data/orbit_soroban.abi.json`, set `commit` in `data/orbit-upstream.json` to the commit you copied from, then fix any pages the check reports.
+
+`npm run check:api` does the same for the Merchant API. It compares `public/openapi.yaml` and every `<Endpoint>` tag with the backend routes in `data/orbit-backend-routes.json`, and fails when the docs describe a route the backend does not serve. The GraphQL endpoint is not included.
+
+Do not edit the files in `data/` by hand. To move to a newer version of Orbit, check out the commit you want in a local clone, run `npm run sync:upstream -- <path to the clone>`, then fix any pages the checks report.
 
 ## Checks before opening a pull request
 
-Run these checks from the repository root:
+Run these checks from the repository root. The browser tests need the build, and a one-time `npx playwright install chromium`:
 
 ```bash
 npm run types:check
 npm test
 npm run check:contracts
+npm run check:api
 npm run build
+npm run test:e2e
 ```
 
 The type check generates the Next.js route types and runs TypeScript validation. The production build compiles the site and its MDX pages. The GitHub Actions workflow runs these checks for pull requests and pushes to `main`.

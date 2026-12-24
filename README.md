@@ -29,7 +29,8 @@ components/mdx.tsx        # Note, Warning, Steps, Tabs, Cards, ParamField, Endpo
 components/mermaid.tsx    # client-side Mermaid diagrams (theme-aware)
 lib/                      # source loader, nav config, docs checks
 scripts/                  # command-line checks run in CI
-data/                     # contract ABI pinned from Orbit-xyz/Orbit
+data/                     # contract ABI and backend routes pinned from Orbit-xyz/Orbit
+e2e/                      # Playwright browser and accessibility tests
 public/openapi.yaml       # Merchant API spec
 ```
 
@@ -43,6 +44,9 @@ npm run dev           # http://localhost:3000
 npm run types:check   # generated routes and TypeScript validation
 npm test              # unit tests and docs link/frontmatter checks
 npm run check:contracts  # contract pages against the pinned ABI
+npm run check:api        # OpenAPI spec against the pinned backend routes
+npm run test:e2e         # browser and accessibility tests (after a build)
+npm run check:links      # external links
 npm run build         # production build, validates every docs page
 ```
 

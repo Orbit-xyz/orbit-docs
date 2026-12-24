@@ -1,0 +1,967 @@
+[
+  {
+    "method": "GET",
+    "path": "/admin/failures",
+    "source": "apps/backend/failure-recovery.js"
+  },
+  {
+    "method": "POST",
+    "path": "/admin/failures/{id}/retry",
+    "source": "apps/backend/failure-recovery.js"
+  },
+  {
+    "method": "POST",
+    "path": "/analytics/challenge",
+    "source": "apps/backend/analytics.js"
+  },
+  {
+    "method": "GET",
+    "path": "/analytics/cohorts",
+    "source": "apps/backend/cohorts.js"
+  },
+  {
+    "method": "GET",
+    "path": "/analytics/overview",
+    "source": "apps/backend/analytics.js"
+  },
+  {
+    "method": "POST",
+    "path": "/analytics/session",
+    "source": "apps/backend/analytics.js"
+  },
+  {
+    "method": "GET",
+    "path": "/api-keys",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "POST",
+    "path": "/api-keys",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api-keys/{id}",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "GET",
+    "path": "/api/churn-survey/aggregates",
+    "source": "apps/backend/churn-survey.js"
+  },
+  {
+    "method": "POST",
+    "path": "/api/churn-survey/challenge",
+    "source": "apps/backend/churn-survey.js"
+  },
+  {
+    "method": "GET",
+    "path": "/api/churn-survey/export",
+    "source": "apps/backend/churn-survey.js"
+  },
+  {
+    "method": "GET",
+    "path": "/api/churn-survey/responses-by-reason",
+    "source": "apps/backend/churn-survey.js"
+  },
+  {
+    "method": "POST",
+    "path": "/api/churn-survey/submit",
+    "source": "apps/backend/churn-survey.js"
+  },
+  {
+    "method": "POST",
+    "path": "/api/dev/fund",
+    "source": "apps/backend/dev-faucet.js"
+  },
+  {
+    "method": "GET",
+    "path": "/api/health/storage",
+    "source": "apps/backend/storage-health.js"
+  },
+  {
+    "method": "POST",
+    "path": "/api/integrations/shopify",
+    "source": "apps/backend/external-reconciliation.js"
+  },
+  {
+    "method": "GET",
+    "path": "/api/notifications",
+    "source": "apps/backend/merchant-notifications.js"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/notifications/{notification_id}",
+    "source": "apps/backend/merchant-notifications.js"
+  },
+  {
+    "method": "POST",
+    "path": "/api/notifications/mark-read",
+    "source": "apps/backend/merchant-notifications.js"
+  },
+  {
+    "method": "GET",
+    "path": "/api/notifications/preferences",
+    "source": "apps/backend/merchant-notifications.js"
+  },
+  {
+    "method": "POST",
+    "path": "/api/notifications/preferences",
+    "source": "apps/backend/merchant-notifications.js"
+  },
+  {
+    "method": "GET",
+    "path": "/api/notifications/unread-count",
+    "source": "apps/backend/merchant-notifications.js"
+  },
+  {
+    "method": "POST",
+    "path": "/api/promo/validate",
+    "source": "apps/backend/coupons.js"
+  },
+  {
+    "method": "GET",
+    "path": "/api/rates",
+    "source": "apps/backend/routes/rates.js"
+  },
+  {
+    "method": "POST",
+    "path": "/api/relayer/sponsor",
+    "source": "apps/backend/routes/relay.js"
+  },
+  {
+    "method": "GET",
+    "path": "/api/verify/invoice/{invoiceId}",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "GET",
+    "path": "/audit-logs",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "POST",
+    "path": "/auth/wallet/challenge",
+    "source": "apps/backend/routes/wallet-auth.js"
+  },
+  {
+    "method": "GET",
+    "path": "/auth/wallet/session",
+    "source": "apps/backend/routes/wallet-auth.js"
+  },
+  {
+    "method": "POST",
+    "path": "/auth/wallet/signout",
+    "source": "apps/backend/routes/wallet-auth.js"
+  },
+  {
+    "method": "POST",
+    "path": "/auth/wallet/verify",
+    "source": "apps/backend/routes/wallet-auth.js"
+  },
+  {
+    "method": "GET",
+    "path": "/billing/unified-summary",
+    "source": "apps/backend/stripe-billing.js"
+  },
+  {
+    "method": "GET",
+    "path": "/churn-surveys",
+    "source": "apps/backend/churn-survey.js"
+  },
+  {
+    "method": "POST",
+    "path": "/churn-surveys",
+    "source": "apps/backend/churn-survey.js"
+  },
+  {
+    "method": "GET",
+    "path": "/compliance/contractors",
+    "source": "apps/backend/compliance.js"
+  },
+  {
+    "method": "PUT",
+    "path": "/compliance/contractors",
+    "source": "apps/backend/compliance.js"
+  },
+  {
+    "method": "GET",
+    "path": "/compliance/tax-export",
+    "source": "apps/backend/compliance.js"
+  },
+  {
+    "method": "GET",
+    "path": "/compliance/tax-profile",
+    "source": "apps/backend/compliance.js"
+  },
+  {
+    "method": "PUT",
+    "path": "/compliance/tax-profile",
+    "source": "apps/backend/compliance.js"
+  },
+  {
+    "method": "GET",
+    "path": "/coupons",
+    "source": "apps/backend/coupons.js"
+  },
+  {
+    "method": "POST",
+    "path": "/coupons",
+    "source": "apps/backend/coupons.js"
+  },
+  {
+    "method": "PATCH",
+    "path": "/coupons/{id}",
+    "source": "apps/backend/coupons.js"
+  },
+  {
+    "method": "POST",
+    "path": "/coupons/validate",
+    "source": "apps/backend/coupons.js"
+  },
+  {
+    "method": "POST",
+    "path": "/credentials",
+    "source": "apps/backend/credentials.js"
+  },
+  {
+    "method": "POST",
+    "path": "/credentials/{jti}/revoke",
+    "source": "apps/backend/credentials.js"
+  },
+  {
+    "method": "GET",
+    "path": "/credentials/jwks",
+    "source": "apps/backend/credentials.js"
+  },
+  {
+    "method": "POST",
+    "path": "/credentials/verify",
+    "source": "apps/backend/credentials.js"
+  },
+  {
+    "method": "POST",
+    "path": "/customer-portal/auth",
+    "source": "apps/backend/customer-portal.js"
+  },
+  {
+    "method": "POST",
+    "path": "/customer-portal/cancel",
+    "source": "apps/backend/customer-portal.js"
+  },
+  {
+    "method": "POST",
+    "path": "/customer-portal/change-plan",
+    "source": "apps/backend/customer-portal.js"
+  },
+  {
+    "method": "POST",
+    "path": "/customer-portal/logout",
+    "source": "apps/backend/customer-portal.js"
+  },
+  {
+    "method": "GET",
+    "path": "/customer-portal/open-vaults",
+    "source": "apps/backend/customer-portal.js"
+  },
+  {
+    "method": "GET",
+    "path": "/customer-portal/receipts",
+    "source": "apps/backend/customer-portal.js"
+  },
+  {
+    "method": "GET",
+    "path": "/customer-portal/receipts/{id}/download",
+    "source": "apps/backend/customer-portal.js"
+  },
+  {
+    "method": "POST",
+    "path": "/customer-portal/retry",
+    "source": "apps/backend/customer-portal.js"
+  },
+  {
+    "method": "GET",
+    "path": "/customer-portal/subscriptions",
+    "source": "apps/backend/customer-portal.js"
+  },
+  {
+    "method": "GET",
+    "path": "/customer-portal/subscriptions/{id}/plans",
+    "source": "apps/backend/customer-portal.js"
+  },
+  {
+    "method": "GET",
+    "path": "/domains",
+    "source": "apps/backend/domains.js"
+  },
+  {
+    "method": "POST",
+    "path": "/domains",
+    "source": "apps/backend/domains.js"
+  },
+  {
+    "method": "DELETE",
+    "path": "/domains/{id}",
+    "source": "apps/backend/domains.js"
+  },
+  {
+    "method": "POST",
+    "path": "/domains/{id}/slugs",
+    "source": "apps/backend/domains.js"
+  },
+  {
+    "method": "DELETE",
+    "path": "/domains/{id}/slugs/{slugId}",
+    "source": "apps/backend/domains.js"
+  },
+  {
+    "method": "POST",
+    "path": "/domains/{id}/verify",
+    "source": "apps/backend/domains.js"
+  },
+  {
+    "method": "GET",
+    "path": "/domains/resolve",
+    "source": "apps/backend/domains.js"
+  },
+  {
+    "method": "GET",
+    "path": "/dunning/analytics",
+    "source": "apps/backend/dunning-workflow.js"
+  },
+  {
+    "method": "POST",
+    "path": "/dunning/process",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "GET",
+    "path": "/dunning/workflow",
+    "source": "apps/backend/dunning-workflow.js"
+  },
+  {
+    "method": "PUT",
+    "path": "/dunning/workflow",
+    "source": "apps/backend/dunning-workflow.js"
+  },
+  {
+    "method": "GET",
+    "path": "/gift-passes",
+    "source": "apps/backend/gift-passes.js"
+  },
+  {
+    "method": "DELETE",
+    "path": "/gift-passes/{id}",
+    "source": "apps/backend/gift-passes.js"
+  },
+  {
+    "method": "PATCH",
+    "path": "/gift-passes/{id}",
+    "source": "apps/backend/gift-passes.js"
+  },
+  {
+    "method": "POST",
+    "path": "/gift-passes/{id}/payment",
+    "source": "apps/backend/gift-passes.js"
+  },
+  {
+    "method": "POST",
+    "path": "/gift-passes/challenge",
+    "source": "apps/backend/gift-passes.js"
+  },
+  {
+    "method": "POST",
+    "path": "/gift-passes/claim",
+    "source": "apps/backend/gift-passes.js"
+  },
+  {
+    "method": "POST",
+    "path": "/gift-passes/confirm-payment",
+    "source": "apps/backend/gift-passes.js"
+  },
+  {
+    "method": "POST",
+    "path": "/gift-passes/create",
+    "source": "apps/backend/gift-passes.js"
+  },
+  {
+    "method": "POST",
+    "path": "/gift-passes/revoke",
+    "source": "apps/backend/gift-passes.js"
+  },
+  {
+    "method": "POST",
+    "path": "/handover/sessions",
+    "source": "apps/backend/handover-sessions.js"
+  },
+  {
+    "method": "GET",
+    "path": "/handover/sessions/{id}",
+    "source": "apps/backend/handover-sessions.js"
+  },
+  {
+    "method": "POST",
+    "path": "/handover/sessions/{id}/complete",
+    "source": "apps/backend/handover-sessions.js"
+  },
+  {
+    "method": "GET",
+    "path": "/health",
+    "source": "apps/backend/rpc-lag-monitor.js"
+  },
+  {
+    "method": "GET",
+    "path": "/health/live",
+    "source": "apps/backend/health-metrics.js"
+  },
+  {
+    "method": "GET",
+    "path": "/health/ready",
+    "source": "apps/backend/health-metrics.js"
+  },
+  {
+    "method": "GET",
+    "path": "/health/ready",
+    "source": "apps/backend/ledger-indexer.js"
+  },
+  {
+    "method": "GET",
+    "path": "/health/storage",
+    "source": "apps/backend/storage-health.js"
+  },
+  {
+    "method": "GET",
+    "path": "/invoices",
+    "source": "apps/backend/invoices.js"
+  },
+  {
+    "method": "GET",
+    "path": "/invoices/{id}/download",
+    "source": "apps/backend/invoices.js"
+  },
+  {
+    "method": "GET",
+    "path": "/merchant/profile",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "PATCH",
+    "path": "/merchant/profile",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "GET",
+    "path": "/metrics",
+    "source": "apps/backend/health-metrics.js"
+  },
+  {
+    "method": "POST",
+    "path": "/multisig/{id}/broadcast",
+    "source": "apps/backend/multisig.js"
+  },
+  {
+    "method": "POST",
+    "path": "/multisig/{id}/signatures",
+    "source": "apps/backend/multisig.js"
+  },
+  {
+    "method": "GET",
+    "path": "/multisig/proposals",
+    "source": "apps/backend/multisig.js"
+  },
+  {
+    "method": "POST",
+    "path": "/multisig/proposals",
+    "source": "apps/backend/multisig.js"
+  },
+  {
+    "method": "GET",
+    "path": "/notification-templates",
+    "source": "apps/backend/notification-templates.js"
+  },
+  {
+    "method": "PUT",
+    "path": "/notification-templates/{type}",
+    "source": "apps/backend/notification-templates.js"
+  },
+  {
+    "method": "POST",
+    "path": "/notification-templates/{type}/test",
+    "source": "apps/backend/notification-templates.js"
+  },
+  {
+    "method": "GET",
+    "path": "/organizations",
+    "source": "apps/backend/organizations.js"
+  },
+  {
+    "method": "POST",
+    "path": "/organizations",
+    "source": "apps/backend/organizations.js"
+  },
+  {
+    "method": "POST",
+    "path": "/organizations/{organizationId}/api-keys",
+    "source": "apps/backend/organizations.js"
+  },
+  {
+    "method": "GET",
+    "path": "/organizations/{organizationId}/members",
+    "source": "apps/backend/organizations.js"
+  },
+  {
+    "method": "POST",
+    "path": "/organizations/{organizationId}/members",
+    "source": "apps/backend/organizations.js"
+  },
+  {
+    "method": "DELETE",
+    "path": "/organizations/{organizationId}/members/{walletAddress}",
+    "source": "apps/backend/organizations.js"
+  },
+  {
+    "method": "PATCH",
+    "path": "/organizations/{organizationId}/members/{walletAddress}",
+    "source": "apps/backend/organizations.js"
+  },
+  {
+    "method": "GET",
+    "path": "/payment-links",
+    "source": "apps/backend/payment-links.js"
+  },
+  {
+    "method": "POST",
+    "path": "/payment-links",
+    "source": "apps/backend/payment-links.js"
+  },
+  {
+    "method": "GET",
+    "path": "/payment-links/{id}",
+    "source": "apps/backend/payment-links.js"
+  },
+  {
+    "method": "GET",
+    "path": "/payment-links/plans",
+    "source": "apps/backend/payment-links.js"
+  },
+  {
+    "method": "GET",
+    "path": "/payout-distributions",
+    "source": "apps/backend/payout-splits.js"
+  },
+  {
+    "method": "POST",
+    "path": "/payout-distributions/reconcile",
+    "source": "apps/backend/payout-splits.js"
+  },
+  {
+    "method": "GET",
+    "path": "/payout-splits",
+    "source": "apps/backend/payout-splits.js"
+  },
+  {
+    "method": "POST",
+    "path": "/payout-splits",
+    "source": "apps/backend/payout-splits.js"
+  },
+  {
+    "method": "DELETE",
+    "path": "/payout-splits/{id}",
+    "source": "apps/backend/payout-splits.js"
+  },
+  {
+    "method": "PATCH",
+    "path": "/payout-splits/{id}",
+    "source": "apps/backend/payout-splits.js"
+  },
+  {
+    "method": "GET",
+    "path": "/payroll/batches",
+    "source": "apps/backend/payroll-batches.js"
+  },
+  {
+    "method": "POST",
+    "path": "/payroll/batches",
+    "source": "apps/backend/payroll-batches.js"
+  },
+  {
+    "method": "GET",
+    "path": "/payroll/contacts",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "POST",
+    "path": "/payroll/contacts",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "DELETE",
+    "path": "/payroll/contacts/{id}",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "GET",
+    "path": "/payroll/disbursements/settled",
+    "source": "apps/backend/payroll-batches.js"
+  },
+  {
+    "method": "GET",
+    "path": "/payroll/streams",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "POST",
+    "path": "/payroll/streams/claim",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "GET",
+    "path": "/plan-migration-links/{token}",
+    "source": "apps/backend/plan-migrations.js"
+  },
+  {
+    "method": "POST",
+    "path": "/plan-migration-links/{token}/confirm",
+    "source": "apps/backend/plan-migrations.js"
+  },
+  {
+    "method": "POST",
+    "path": "/plan-migration-links/{token}/prepare",
+    "source": "apps/backend/plan-migrations.js"
+  },
+  {
+    "method": "GET",
+    "path": "/plan-migrations",
+    "source": "apps/backend/plan-migrations.js"
+  },
+  {
+    "method": "POST",
+    "path": "/plan-migrations",
+    "source": "apps/backend/plan-migrations.js"
+  },
+  {
+    "method": "GET",
+    "path": "/plans",
+    "source": "apps/backend/routes/plans.js"
+  },
+  {
+    "method": "POST",
+    "path": "/plans",
+    "source": "apps/backend/routes/plans.js"
+  },
+  {
+    "method": "GET",
+    "path": "/plans/{id}",
+    "source": "apps/backend/routes/plans.js"
+  },
+  {
+    "method": "GET",
+    "path": "/plans/{id}/price-schedules",
+    "source": "apps/backend/price-indexation.js"
+  },
+  {
+    "method": "POST",
+    "path": "/plans/{id}/price-schedules",
+    "source": "apps/backend/price-indexation.js"
+  },
+  {
+    "method": "GET",
+    "path": "/price-reauthorizations/{token}",
+    "source": "apps/backend/price-indexation.js"
+  },
+  {
+    "method": "POST",
+    "path": "/price-reauthorizations/{token}/authorize",
+    "source": "apps/backend/price-indexation.js"
+  },
+  {
+    "method": "POST",
+    "path": "/price-reauthorizations/{token}/prepare",
+    "source": "apps/backend/price-indexation.js"
+  },
+  {
+    "method": "DELETE",
+    "path": "/price-schedules/{id}",
+    "source": "apps/backend/price-indexation.js"
+  },
+  {
+    "method": "POST",
+    "path": "/price-schedules/process",
+    "source": "apps/backend/price-indexation.js"
+  },
+  {
+    "method": "POST",
+    "path": "/privacy/erasure-request",
+    "source": "apps/backend/privacy.js"
+  },
+  {
+    "method": "POST",
+    "path": "/proofs/mrr-attestation",
+    "source": "apps/backend/proofs.js"
+  },
+  {
+    "method": "POST",
+    "path": "/proofs/verify",
+    "source": "apps/backend/proofs.js"
+  },
+  {
+    "method": "GET",
+    "path": "/rates",
+    "source": "apps/backend/routes/rates.js"
+  },
+  {
+    "method": "POST",
+    "path": "/refunds/{id}/cancel",
+    "source": "apps/backend/refunds.js"
+  },
+  {
+    "method": "POST",
+    "path": "/refunds/{id}/submit",
+    "source": "apps/backend/refunds.js"
+  },
+  {
+    "method": "GET",
+    "path": "/relay/budget",
+    "source": "apps/backend/routes/relay.js"
+  },
+  {
+    "method": "POST",
+    "path": "/relay/prepare-pull",
+    "source": "apps/backend/routes/relay.js"
+  },
+  {
+    "method": "POST",
+    "path": "/relay/sponsor-transaction",
+    "source": "apps/backend/routes/relay.js"
+  },
+  {
+    "method": "POST",
+    "path": "/relay/submit-pull",
+    "source": "apps/backend/routes/relay.js"
+  },
+  {
+    "method": "GET",
+    "path": "/reports/transactions/export",
+    "source": "apps/backend/transaction-report.js"
+  },
+  {
+    "method": "POST",
+    "path": "/rpc/proxy",
+    "source": "apps/backend/rpc-proxy.js"
+  },
+  {
+    "method": "POST",
+    "path": "/signing-sessions",
+    "source": "apps/backend/signing-sessions.js"
+  },
+  {
+    "method": "POST",
+    "path": "/signing-sessions/{id}/signatures",
+    "source": "apps/backend/signing-sessions.js"
+  },
+  {
+    "method": "POST",
+    "path": "/simulate/quote",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "GET",
+    "path": "/snapshots",
+    "source": "apps/backend/contract-state-snapshot.js"
+  },
+  {
+    "method": "POST",
+    "path": "/snapshots/export",
+    "source": "apps/backend/contract-state-snapshot.js"
+  },
+  {
+    "method": "POST",
+    "path": "/snapshots/restore",
+    "source": "apps/backend/contract-state-snapshot.js"
+  },
+  {
+    "method": "POST",
+    "path": "/submit-pull",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "GET",
+    "path": "/subscribers",
+    "source": "apps/backend/routes/subscriptions.js"
+  },
+  {
+    "method": "POST",
+    "path": "/subscriptions",
+    "source": "apps/backend/routes/subscriptions.js"
+  },
+  {
+    "method": "POST",
+    "path": "/subscriptions/{id}/apply-retention-coupon",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "POST",
+    "path": "/subscriptions/{id}/balance-reminder",
+    "source": "apps/backend/balance-reminders.js"
+  },
+  {
+    "method": "POST",
+    "path": "/subscriptions/{id}/cancel",
+    "source": "apps/backend/merchant-cancellation.js"
+  },
+  {
+    "method": "POST",
+    "path": "/subscriptions/{id}/cancel/abort",
+    "source": "apps/backend/merchant-cancellation.js"
+  },
+  {
+    "method": "POST",
+    "path": "/subscriptions/{id}/cancel/submit",
+    "source": "apps/backend/merchant-cancellation.js"
+  },
+  {
+    "method": "POST",
+    "path": "/subscriptions/{id}/check-pull",
+    "source": "apps/backend/billing-resolution.js"
+  },
+  {
+    "method": "GET",
+    "path": "/subscriptions/{id}/diagnostics",
+    "source": "apps/backend/billing-resolution.js"
+  },
+  {
+    "method": "GET",
+    "path": "/subscriptions/{id}/invoices",
+    "source": "apps/backend/invoices.js"
+  },
+  {
+    "method": "POST",
+    "path": "/subscriptions/{id}/recovery-link",
+    "source": "apps/backend/routes/subscriptions.js"
+  },
+  {
+    "method": "POST",
+    "path": "/subscriptions/{id}/refund",
+    "source": "apps/backend/refunds.js"
+  },
+  {
+    "method": "GET",
+    "path": "/subscriptions/{id}/refunds",
+    "source": "apps/backend/refunds.js"
+  },
+  {
+    "method": "GET",
+    "path": "/subscriptions/{id}/timeline",
+    "source": "apps/backend/routes/subscriptions.js"
+  },
+  {
+    "method": "POST",
+    "path": "/subscriptions/{id}/waive",
+    "source": "apps/backend/billing-resolution.js"
+  },
+  {
+    "method": "POST",
+    "path": "/subscriptions/challenge",
+    "source": "apps/backend/routes/subscriptions.js"
+  },
+  {
+    "method": "POST",
+    "path": "/trigger-pull",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "GET",
+    "path": "/usage-reconciliation/{subscriptionId}",
+    "source": "apps/backend/usage-meter.js"
+  },
+  {
+    "method": "POST",
+    "path": "/usage-records",
+    "source": "apps/backend/usage-meter.js"
+  },
+  {
+    "method": "POST",
+    "path": "/usage-rollups/run",
+    "source": "apps/backend/usage-meter.js"
+  },
+  {
+    "method": "GET",
+    "path": "/webhook-alert-channels",
+    "source": "apps/backend/webhook-alerts.js"
+  },
+  {
+    "method": "POST",
+    "path": "/webhook-alert-channels",
+    "source": "apps/backend/webhook-alerts.js"
+  },
+  {
+    "method": "DELETE",
+    "path": "/webhook-alert-channels/{id}",
+    "source": "apps/backend/webhook-alerts.js"
+  },
+  {
+    "method": "GET",
+    "path": "/webhooks",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "POST",
+    "path": "/webhooks",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "DELETE",
+    "path": "/webhooks/{id}",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "PUT",
+    "path": "/webhooks/{id}",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "POST",
+    "path": "/webhooks/{id}/backfill",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "POST",
+    "path": "/webhooks/{id}/rotate-secret",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "POST",
+    "path": "/webhooks/{id}/verify",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "GET",
+    "path": "/webhooks/dead-letters",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "POST",
+    "path": "/webhooks/dead-letters/{id}/replay",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "GET",
+    "path": "/webhooks/deliveries",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "POST",
+    "path": "/webhooks/deliveries/{id}/resend",
+    "source": "apps/backend/index.js"
+  },
+  {
+    "method": "POST",
+    "path": "/webhooks/stripe",
+    "source": "apps/backend/stripe-billing.js"
+  },
+  {
+    "method": "POST",
+    "path": "/webhooks/test",
+    "source": "apps/backend/index.js"
+  }
+]

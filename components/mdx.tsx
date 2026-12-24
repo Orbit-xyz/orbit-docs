@@ -6,6 +6,7 @@ import { Card as FdCard, Cards } from 'fumadocs-ui/components/card';
 import { Step as FdStep, Steps } from 'fumadocs-ui/components/steps';
 import { Tab as FdTab, Tabs as FdTabs } from 'fumadocs-ui/components/tabs';
 import { Children, isValidElement, type ReactNode } from 'react';
+import { ApiCoverage } from '@/components/api-coverage';
 import { ContractCoverage } from '@/components/contract-coverage';
 import { Mermaid } from '@/components/mermaid';
 import { OpenApiPlayground } from '@/components/openapi-playground';
@@ -79,7 +80,7 @@ function ParamField({ path, body, query, type, required, default: def, children 
         {type && (
           <span className="rounded bg-fd-muted px-1.5 py-0.5 text-xs text-fd-muted-foreground">{type}</span>
         )}
-        {required && <span className="text-xs font-medium text-red-500">required</span>}
+        {required && <span className="text-xs font-medium text-red-700 dark:text-red-400">required</span>}
         {def && <span className="text-xs text-fd-muted-foreground">default: {def}</span>}
       </div>
       <div className="mt-2 text-sm text-fd-muted-foreground [&_code]:text-fd-foreground">{children}</div>
@@ -88,8 +89,11 @@ function ParamField({ path, body, query, type, required, default: def, children 
 }
 
 const methodColors: Record<string, string> = {
-  GET: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-  POST: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
+  GET: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-400',
+  POST: 'bg-blue-500/15 text-blue-800 dark:text-blue-400',
+  PUT: 'bg-amber-500/15 text-amber-800 dark:text-amber-400',
+  PATCH: 'bg-violet-500/15 text-violet-800 dark:text-violet-400',
+  DELETE: 'bg-red-500/15 text-red-800 dark:text-red-400',
 };
 
 function Endpoint({ method, path }: { method: string; path: string }) {
@@ -119,6 +123,7 @@ export function getMDXComponents(components?: MDXComponents) {
     Tab,
     ParamField,
     Endpoint,
+    ApiCoverage,
     ContractCoverage,
     Mermaid,
     OpenApiPlayground,

@@ -7,8 +7,12 @@
     "dev": "next dev",
     "start": "next start",
     "types:check": "next typegen && tsc --noEmit",
-    "test": "vitest run",
-    "check:contracts": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-contract-coverage.ts"
+    "test": "vitest run --dir lib",
+    "check:contracts": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-contract-coverage.ts",
+    "check:api": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-api-coverage.ts",
+    "check:links": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-external-links.ts",
+    "sync:upstream": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sync-upstream.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0",
@@ -25,6 +29,8 @@
     "react-dom": "^19.3.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/js-yaml": "^4.0.9",
     "@types/mdx": "^2.0.14",
