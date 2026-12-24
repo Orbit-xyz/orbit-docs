@@ -1,0 +1,52 @@
+name: Upstream drift
+
+# Compares the pinned contract ABI and backend routes with the latest Orbit-xyz/Orbit.
+# The result is in the job summary. Set the repository variable DRIFT_ISSUES to `true`
+# to also keep one "Docs drift" issue up to date.
+on:
+  schedule:
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency: upstream-drift
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install exact dependencies
+        run: npm ci
+      - name: Compare with the latest Orbit
+        run: |
+          git clone --quiet --depth 1 https://github.com/Orbit-xyz/Orbit.git "$RUNNER_TEMP/orbit"
+          npm run sync:upstream -- "$RUNNER_TEMP/orbit"
+          npm run report:drift -- --out "$RUNNER_TEMP/drift.md"
+      - name: Update the drift issue
+        if: vars.DRIFT_ISSUES == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          number=$(gh issue list --state open --author 'app/github-actions' --search 'in:title "Docs drift"' --json number --jq '.[0].number // empty')
+          if [ -f "$RUNNER_TEMP/drift.md" ]; then
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file "$RUNNER_TEMP/drift.md"
+            else
+              gh issue create --title 'Docs drift: Orbit has changed' --body-file "$RUNNER_TEMP/drift.md"
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment 'The docs match the latest Orbit again.'
+          fi
