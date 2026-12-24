@@ -25,12 +25,16 @@ jobs:
         run: npm ci
       - name: Typecheck generated docs and TypeScript
         run: npm run types:check
-      - name: Run unit tests
-        run: npm test
+      - name: Run unit tests with the coverage floor
+        run: npm run test:coverage
       - name: Check contract pages against the ABI
         run: npm run check:contracts
       - name: Check the OpenAPI spec against the backend routes
         run: npm run check:api
+      - name: Lint the OpenAPI spec
+        run: npm run lint:openapi
+      - name: Check spelling
+        run: npm run lint:spelling
 
   browser:
     runs-on: ubuntu-latest
@@ -52,6 +56,8 @@ jobs:
         run: npx playwright install --with-deps --only-shell chromium
       - name: Run browser and accessibility tests
         run: npm run test:e2e
+      - name: Check Lighthouse budgets
+        run: npm run test:lighthouse
       - name: Upload failure traces
         if: failure()
         uses: actions/upload-artifact@v4

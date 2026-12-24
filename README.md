@@ -31,6 +31,7 @@ lib/                      # source loader, nav config, docs checks
 scripts/                  # command-line checks run in CI
 data/                     # contract ABI and backend routes pinned from Orbit-xyz/Orbit
 e2e/                      # Playwright browser and accessibility tests
+examples/snippets/        # samples shown on the contract pages, run on testnet
 public/openapi.yaml       # Merchant API spec
 ```
 
@@ -46,6 +47,11 @@ npm test              # unit tests and docs link/frontmatter checks
 npm run check:contracts  # contract pages against the pinned ABI
 npm run check:api        # OpenAPI spec against the pinned backend routes
 npm run test:e2e         # browser and accessibility tests (after a build)
+npm run test:lighthouse  # Lighthouse budgets (after a build, needs Chrome)
+npm run lint:openapi     # OpenAPI 3.1 rules
+npm run lint:spelling    # spelling; add project terms to cspell-words.txt
+npm run test:testnet     # contract page samples, run on testnet
+npm run test:quickstart  # every quickstart command, run on testnet (needs the Stellar CLI)
 npm run check:links      # external links
 npm run build         # production build, validates every docs page
 ```

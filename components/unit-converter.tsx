@@ -68,9 +68,9 @@ export function UnitConverter() {
     <div className="not-prose my-6 rounded-xl border bg-fd-card p-5 text-sm">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-3">
         <div>
-          <h4 className="font-semibold text-fd-foreground">
+          <h3 className="font-semibold text-fd-foreground">
             Token Precision &amp; TTL Calculator
-          </h4>
+          </h3>
           <p className="text-xs text-fd-muted-foreground">
             USDC uses {USDC_DECIMALS} decimals on Stellar; contract TTL uses ~5s per ledger.
           </p>

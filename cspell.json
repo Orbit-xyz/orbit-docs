@@ -1,0 +1,16 @@
+{
+  "version": "0.2",
+  "language": "en,en-GB",
+  "files": ["content/**/*.mdx", "*.md"],
+  "ignorePaths": ["CODE_OF_CONDUCT.md", "Doc-repo_contributions.md", "APPEAL_LOG.md", "issue-drafts.md"],
+  "ignoreRegExpList": [
+    "/^[ \\t]*```[\\s\\S]*?^[ \\t]*```/gm",
+    "/`[^`\\n]*`/g",
+    "/\\bhttps?:\\S+/g",
+    "/\\b[GC][A-Z2-7]{3,55}\\b/g",
+    "/\\]\\([^)]*\\)/g",
+    "/<[A-Za-z][^>]*>/g"
+  ],
+  "dictionaryDefinitions": [{ "name": "orbit", "path": "./cspell-words.txt", "addWords": true }],
+  "dictionaries": ["orbit"]
+}

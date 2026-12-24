@@ -251,7 +251,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
                   </span>
                 )}
               </div>
-              <h4 className="mt-2 font-semibold text-fd-foreground">{active.summary}</h4>
+              <h3 className="mt-2 font-semibold text-fd-foreground">{active.summary}</h3>
               {active.description && (
                 <p className="mt-1 text-xs leading-relaxed text-fd-muted-foreground">
                   {active.description}

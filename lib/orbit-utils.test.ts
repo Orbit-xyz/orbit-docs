@@ -181,3 +181,29 @@ describe('evaluateVaultBillingState', () => {
     ).toMatchObject({ statusLabel: 'Grace Period', isDueNow: true });
   });
 });
+
+describe('edge cases', () => {
+  it('formats and parses the largest i128 without losing precision', () => {
+    const max = 2n ** 127n - 1n;
+    expect(formatTokenUnits(max)).toBe('17014118346046923173168730371588.4105727');
+    expect(parseTokenUnits(formatTokenUnits(max))).toBe(max);
+  });
+
+  it('handles the smallest unit and tokens without decimals', () => {
+    expect(formatTokenUnits(-1n)).toBe('-0.0000001');
+    expect(parseTokenUnits('42', 0)).toBe(42n);
+    expect(() => parseTokenUnits('42.1', 0)).toThrow('at most 0 decimal places');
+  });
+
+  it('switches from the TTL floor to the interval at the exact boundary', () => {
+    const boundary = (518_400 - 120_960) * 5;
+    expect(calculateTtlParams(boundary).extendTo).toBe(518_400);
+    expect(calculateTtlParams(boundary + 5).extendTo).toBe(518_401);
+  });
+
+  it('becomes due at the exact second, not one before', () => {
+    const vault = { interval_seconds: 100, last_pull_timestamp: 1_000 };
+    expect(evaluateVaultBillingState(vault, 1_099)).toMatchObject({ isDueNow: false, secondsUntilNextPull: 1 });
+    expect(evaluateVaultBillingState(vault, 1_100)).toMatchObject({ isDueNow: true, secondsUntilNextPull: 0 });
+  });
+});

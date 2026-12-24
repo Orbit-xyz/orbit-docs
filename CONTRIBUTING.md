@@ -65,15 +65,25 @@ The protocol code lives in [Orbit-xyz/Orbit](https://github.com/Orbit-xyz/Orbit)
 
 Do not edit the files in `data/` by hand. To move to a newer version of Orbit, check out the commit you want in a local clone, run `npm run sync:upstream -- <path to the clone>`, then fix any pages the checks report.
 
+### Samples that run on testnet
+
+The TypeScript samples for `create_vault`, `pull_funds` and `batch_disburse` live in `examples/snippets/`. The pages load them with `<include>`, so edit the `.ts` file, not the page. Run `npm run test:testnet` after a change. It creates throwaway accounts, so you do not need a key.
+
+`npm run test:quickstart` runs every `bash` block on the quickstart page in order. If a block is meant to fail, end it with `# Error: ... <expected text>`.
+
+Both run weekly in [GitHub Actions](https://github.com/Orbit-xyz/orbit-docs/actions/workflows/testnet.yml), which a maintainer can also start by hand.
+
 ## Checks before opening a pull request
 
 Run these checks from the repository root. The browser tests need the build, and a one-time `npx playwright install chromium`:
 
 ```bash
 npm run types:check
-npm test
+npm run test:coverage
 npm run check:contracts
 npm run check:api
+npm run lint:openapi
+npm run lint:spelling
 npm run build
 npm run test:e2e
 ```

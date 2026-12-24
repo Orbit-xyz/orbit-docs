@@ -14,9 +14,17 @@ Notable changes to the documentation site, newest first, grouped by week. Add an
 - [Free trials and grace periods](https://orbit-docs-eta.vercel.app/subscriptions/free-trials-and-grace-periods) and [metered billing](https://orbit-docs-eta.vercel.app/subscriptions/metered-billing) pages (#57).
 - [Coupons](https://orbit-docs-eta.vercel.app/api-reference/coupons) API page (#58).
 - Code of conduct, security policy, code owners and a tooling issue template.
+- A weekly run of the contract page samples and the whole quickstart on testnet.
+- A weekly comparison of the docs with the latest Orbit.
+- OpenAPI linting, spell check, Lighthouse budgets and an 80% test coverage floor in CI.
 
 ### Fixed
 
+- The `batch_disburse` TypeScript sample failed on testnet because its struct keys were not in alphabetical order.
+- The quickstart, introduction and payroll commands used an approval expiry ledger that has already passed.
+- The refund and cancel examples used `--expiration_ledger`, which the token contract does not accept. It is `--live_until_ledger`.
+- The error pages said callers receive the contract's panic messages. They now give the errors callers really see, including the codes for a missing allowance and a low balance.
+- The allowance guide did not say that an approval lasts about 180 days at most.
 - The customer portal docs described a route the backend had removed. They now cover plan changes, payment retries and open vaults.
 - Text contrast, scrollable code blocks and the GitHub link now meet WCAG AA.
 - Three contract entrypoints were missing from the contract overview.

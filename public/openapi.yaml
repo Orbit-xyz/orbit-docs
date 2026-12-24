@@ -2,6 +2,9 @@ openapi: 3.1.0
 info:
   title: Orbit Merchant API
   version: 0.1.0
+  license:
+    name: MIT
+    identifier: MIT
   description: >
     Off-chain companion to the Orbit Soroban contract. Stores plans and
     subscriptions in Supabase, prepares unsigned `pull_funds` transactions
@@ -387,6 +390,7 @@ paths:
     get:
       tags: [Plans]
       summary: Retrieve a plan
+      security: []
       description: Returns a plan with its merchant's name and wallet address. Used by checkout.
       parameters:
         - name: id
@@ -628,6 +632,7 @@ paths:
     get:
       tags: [Payment links]
       summary: Retrieve a payment link
+      security: []
       description: >
         Public, for the hosted checkout page. Returns an active link with its
         plan and the plan's merchant. Leaves out `merchant_id` and
@@ -686,6 +691,7 @@ paths:
     post:
       tags: [Subscriptions]
       summary: Record a subscription
+      security: []
       description: >
         Records a subscription after the subscriber has completed `approve` and
         `create_vault` on-chain. Sets `next_billing_date` to now so the first
@@ -1098,6 +1104,7 @@ paths:
     post:
       tags: [Development]
       summary: Fund a dev wallet on testnet
+      security: []
       description: >
         Testnet and local development only. Funds an account through Friendbot
         and, when it can sign, adds a trustline to testnet USDC. The route is
@@ -1201,6 +1208,7 @@ paths:
     get:
       tags: [Operations]
       summary: Liveness probe
+      security: []
       description: Returns 200 while the process is serving HTTP. Checks no dependencies.
       responses:
         '200':
@@ -1213,6 +1221,7 @@ paths:
     get:
       tags: [Operations]
       summary: Readiness probe
+      security: []
       description: >
         Reports the ledger indexer's health. Reads the saved checkpoint from the
         database and the latest ledger from Soroban RPC. Ready when both succeed,

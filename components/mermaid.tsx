@@ -17,6 +17,8 @@ export function Mermaid({ chart }: { chart: string }) {
         securityLevel: 'loose',
         fontFamily: 'inherit',
         theme: resolvedTheme === 'dark' ? 'dark' : 'neutral',
+        // The default dark label background is too light for its text.
+        themeVariables: resolvedTheme === 'dark' ? { edgeLabelBackground: '#2c2c2c' } : {},
       });
       const { svg } = await mermaid.render(`m${id}`, chart.trim());
       if (!cancelled) setSvg(svg);

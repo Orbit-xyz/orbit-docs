@@ -1,0 +1,14 @@
+# Project words, one per line. Add real terms only.
+Allbridge
+Friendbot
+Frontmatter
+Fumadocs
+LOBSTR
+Mintlify
+Soroban
+stablecoins
+strkeys
+timelocked
+trustline
+trustlines
+WCAG

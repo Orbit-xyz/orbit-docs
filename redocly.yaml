@@ -1,0 +1,13 @@
+extends:
+  - recommended
+
+rules:
+  # `oneOf` branches in the wallet sign-in body name fields of the other branch on purpose.
+  no-required-schema-properties-undefined: off
+  # The backend is self-hosted, so the only server is a local one.
+  no-server-example.com: off
+  # Operations are identified by method and path everywhere in this repository.
+  operation-operationId: off
+  # Health probes have no client errors.
+  operation-4xx-response: off
+  tag-description: off

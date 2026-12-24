@@ -19,6 +19,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     for (const path of pages) {
       test(`${path} has no WCAG A or AA violations`, async ({ page }) => {
         await page.goto(path);
+        // Diagrams are drawn after the page loads.
+        await page.waitForLoadState('networkidle');
         const { violations } = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
           .analyze();

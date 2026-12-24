@@ -88,9 +88,9 @@ export function WidgetConfigurator() {
     <div className="not-prose my-6 rounded-xl border bg-fd-card p-5 text-sm">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b pb-3">
         <div>
-          <h4 className="font-semibold text-fd-foreground">
+          <h3 className="font-semibold text-fd-foreground">
             &lt;OrbitCheckout /&gt; Prop Configurator
-          </h4>
+          </h3>
           <p className="text-xs text-fd-muted-foreground">
             Customize Stellar Wallets Kit options, GDPR consent, and theming props.
           </p>

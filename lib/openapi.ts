@@ -137,7 +137,12 @@ export function buildExampleFromSchema(schema: unknown): unknown {
 
   if (s.example !== undefined) return s.example;
   if (s.default !== undefined) return s.default;
+  if (s.const !== undefined) return s.const;
   if (Array.isArray(s.enum) && s.enum.length > 0) return s.enum[0];
+  if (Array.isArray(s.type)) {
+    // OpenAPI 3.1 nullable types, such as [string, 'null'].
+    return buildExampleFromSchema({ ...s, type: s.type.find((type) => type !== 'null') });
+  }
 
   if (s.type === 'object' || s.properties) {
     const result: Record<string, unknown> = {};
@@ -248,7 +253,7 @@ export function extractEndpoints(doc: OpenApiDocument): OpenApiEndpoint[] {
           in: (resolved.in as OpenApiParameter['in']) ?? 'query',
           required: Boolean(resolved.required),
           description: typeof resolved.description === 'string' ? resolved.description : undefined,
-          schemaType: String(schema.type ?? 'string'),
+          schemaType: [schema.type ?? 'string'].flat().join(' | '),
           example: schema.example !== undefined ? String(schema.example) : undefined,
         };
       });
