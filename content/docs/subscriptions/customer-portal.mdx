@@ -3,7 +3,7 @@ title: "Customer portal"
 description: "Wallet-authenticated subscription management and confirmed payment receipts."
 ---
 
-The customer portal lets subscribers sign in with their Stellar wallet, view active subscriptions, download transaction confirmations, and prepare transactions to update or cancel vault terms. It uses a customer session token, not a merchant API key.
+The customer portal lets subscribers sign in with their Stellar wallet, view active and past-due subscriptions, download transaction confirmations, switch plans, retry failed payments, and cancel. It uses a customer session token, not a merchant API key.
 
 ## Sign in with your wallet
 
@@ -47,7 +47,13 @@ async function signIn(apiUrl, walletAddress, signMessageBytes) {
 
 <Endpoint method="GET" path="/customer-portal/subscriptions" />
 
-Returns `{ subscriptions, page, limit }`. Only active subscriptions owned by the authenticated wallet are included, newest first. Each contains `id`, `plan_id`, `status`, `next_billing_date`, `created_at` and nested `plans` (name, merchant ID, raw USDC amount, interval seconds and merchant name/wallet address).
+Returns `{ subscriptions, page, limit }`, newest first. Only `active` and `past_due` subscriptions owned by the authenticated wallet are included. The status filter runs after pagination, so a page can hold fewer than `limit` items even when more pages follow.
+
+Each subscription has `id`, `plan_id`, `plan_name`, `status`, `customer_wallet_address`, `amount_usdc_units` (raw token units as a string), `interval_seconds`, `currency`, `next_billing_date`, `created_at`, `merchant_name` and `merchant_wallet_address`, plus:
+
+- `failure`: for `past_due` subscriptions, `{ code, reason, occurred_at }`. `code` is `insufficient_balance`, `insufficient_allowance`, `expired_allowance`, `rpc_timeout`, `vault_terms_mismatch` or `unknown`. Otherwise `null`.
+- `access_ends_at`: when a `past_due` subscription is projected to be cancelled, or `null`.
+- `pending_plan_change`: `{ plan_id, requested_at }` after a plan change was prepared, or `null`.
 
 <Endpoint method="GET" path="/customer-portal/receipts" />
 
@@ -59,31 +65,67 @@ Both list endpoints accept `page` (1–10000, default 1) and `limit` (1–100, d
 
 Pass the receipt ID and the same authorization header. Returns an attachment named `orbit-receipt-{id}.json` with the receipt details, transaction URL and a note. This is transaction confirmation, not a tax invoice; the backend does not assert an exact amount for legacy audit records.
 
-## Modify a subscription
+## Change plan
 
-<Endpoint method="POST" path="/customer-portal/modify" />
+A subscriber cannot set their own price. They can only switch to another plan the same merchant offers.
 
-Send `subscription_id` and a positive `amount_usdc` in **whole USDC currency units, including decimals**, not raw units. For example:
+<Endpoint method="GET" path="/customer-portal/subscriptions/{id}/plans" />
+
+Returns `{ subscription_id, plans }` with the merchant's other plans. Each plan has `id`, `name`, `amount_usdc_units`, `interval_seconds` and `currency`.
+
+<Endpoint method="POST" path="/customer-portal/change-plan" />
+
+Send the subscription and the plan to switch to:
 
 ```json
-{"subscription_id":"7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20","amount_usdc":12.5}
+{"subscription_id":"7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20","plan_id":"3f9a8b2e-6c41-4d7e-a0b5-1e2f3c4d5a6b"}
 ```
 
-The backend rounds the amount multiplied by 10 million to an integer (125000000 in the example), reads the existing plan interval, and prepares an unsigned Soroban `update_vault_terms` transaction. It returns `transaction_xdr`, `network_passphrase` and `subscription_id`. The interval and merchant cannot be changed through this endpoint. Review the new terms and any required token allowance before signing.
+The backend prepares an unsigned `switch_vault_plan(user, plan_id)` transaction and returns `transaction_xdr`, `network_passphrase`, `subscription_id`, `plan_id` and `message`. The contract accepts the switch only if the plan is active in the merchant's [on-chain catalog](/contracts/register-plan) and uses the vault's token. Otherwise the endpoint returns `409`.
+
+Switching does not reset the billing cycle. The new plan applies once the contract confirms the transaction. Check that the token allowance covers the new amount before signing.
+
+<Note>
+  **Preview.** `switch_vault_plan` is in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`.
+</Note>
+
+## Retry a failed payment
+
+<Endpoint method="POST" path="/customer-portal/retry" />
+
+Send `{"subscription_id":"..."}` for a `past_due` subscription. The backend checks the wallet's balance and allowance on-chain, then asks the recurring pull worker to try the payment again. The subscriber signs nothing unless the allowance is too low.
+
+| Status | Meaning |
+|---|---|
+| `200` | Settled. `transaction_hash` can be `null` if the cycle was already paid |
+| `202` | Still processing. Refresh in a few minutes |
+| `402` | Balance or allowance is too low. See below |
+| `409` | Not past due, no vault on-chain, or billing is blocked. `code` gives the reason when billing is blocked |
+| `429` | Retried too recently. Wait for the `Retry-After` seconds |
+| `502` | The payment failed again |
+| `503` | Automatic retries are not enabled on this server |
+
+A `402` response has `required_amount`, `balance`, `allowance`, `balance_shortfall` and `allowance_shortfall`, all in raw token units. When the allowance is too low, `approval` holds an unsigned token `approve` transaction that covers 12 billing cycles. Have the subscriber sign and submit it, then retry.
 
 ## Cancel a subscription
 
 <Endpoint method="POST" path="/customer-portal/cancel" />
 
-Send `{"subscription_id":"7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20"}`. The backend verifies ownership and active status, finds the plan's merchant and prepares `cancel_vault(user, merchant)` on the configured Orbit contract. The response includes `transaction_xdr`, `network_passphrase`, `subscription_id`, `customer_wallet_address` and `message`.
+Send `{"subscription_id":"7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20"}`. The backend verifies ownership and that the subscription is active or past due, finds the plan's merchant and prepares `cancel_vault(user, merchant)` on the configured Orbit contract. The response includes `transaction_xdr`, `network_passphrase`, `subscription_id`, `customer_wallet_address` and `message`.
 
-For either modification or cancellation:
+For a plan change or a cancellation:
 
 1. Decode and inspect the returned unsigned transaction XDR against the expected network, contract, wallet and merchant.
 2. Request the subscriber's wallet signature, submit the signed transaction to the appropriate Soroban RPC, and wait for successful ledger confirmation.
 3. Treat rejection, simulation failure or expiry as incomplete. Prepare a fresh transaction if needed.
 
 A portal session authenticates a subscriber but does not authorize transactions. Preparing a cancellation does not change the database subscription status or revoke token allowance. The on-chain `cancel_vault` call must succeed before cancellation can be reflected in the off-chain subscription record; the portal route itself neither submits the transaction nor updates that record. The token's separate allowance is managed on the token contract.
+
+### Vaults left open
+
+<Endpoint method="GET" path="/customer-portal/open-vaults" />
+
+A subscription can be cancelled in the database while its on-chain vault stays open, so the merchant could still pull from it. This endpoint returns `{ open_vaults }`, one entry per such vault, with `subscription_id`, `plan_name`, `merchant_name`, `merchant_wallet_address` and `cancelled_at`. Pass the `subscription_id` to `/customer-portal/cancel` to close the vault.
 
 ## Sign out
 
@@ -95,10 +137,10 @@ Send the customer bearer token. Success is `204 No Content`; the server revokes 
 
 | Status | Meaning |
 |---|---|
-| 400 | Invalid wallet, missing challenge fields, invalid pagination, identifier or amount |
+| 400 | Invalid wallet, missing challenge fields, invalid pagination or identifier |
 | 401 | Invalid, expired or consumed challenge; missing, expired or revoked session |
 | 404 | Receipt or subscription not found for the authenticated wallet |
-| 409 | Cancellation requested for a non-active subscription |
+| 409 | The subscription, plan or vault is not in a state that allows the request |
 | 500 | Database or transaction preparation error |
 | 503 | Database, session secret or required network configuration unavailable |
 

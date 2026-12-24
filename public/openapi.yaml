@@ -1454,7 +1454,7 @@ paths:
     get:
       tags:
       - Customer portal
-      summary: List active wallet-owned subscriptions
+      summary: List active and past-due subscriptions owned by the wallet
       security:
       - customerSession: []
       parameters:
@@ -1726,11 +1726,69 @@ paths:
                 properties:
                   error:
                     type: string
-  /customer-portal/modify:
+  /customer-portal/subscriptions/{id}/plans:
+    get:
+      tags:
+      - Customer portal
+      summary: List plans this subscription can switch to
+      security:
+      - customerSession: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Other plans offered by the same merchant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subscription_id, plans]
+                properties:
+                  subscription_id: { type: string, format: uuid }
+                  plans:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CustomerPortalPlan'
+        '400':
+          description: Invalid subscription id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 'Invalid, expired or revoked customer session'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Customer portal request failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Database or configuration unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /customer-portal/change-plan:
     post:
       tags:
       - Customer portal
-      summary: Prepare unsigned vault-terms update
+      summary: Prepare unsigned plan change
       security:
       - customerSession: []
       requestBody:
@@ -1739,79 +1797,216 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-              - subscription_id
-              - amount_usdc
+              required: [subscription_id, plan_id]
               properties:
-                subscription_id:
-                  type: string
-                  format: uuid
-                amount_usdc:
-                  type: number
-                  exclusiveMinimum: 0
-                  description: USDC currency units, not raw token units. Rounded after multiplying by 10^7.
+                subscription_id: { type: string, format: uuid }
+                plan_id: { type: string, format: uuid }
       responses:
         '200':
-          description: Prepared transaction; wallet signature and submission required
+          description: Prepared `switch_vault_plan` transaction; the plan changes after on-chain confirmation
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CustomerPortalTransaction'
+                allOf:
+                - $ref: '#/components/schemas/CustomerPortalTransaction'
+                - type: object
+                  required: [plan_id, message]
+                  properties:
+                    plan_id: { type: string, format: uuid }
+                    message: { type: string }
         '400':
-          description: Invalid input
+          description: Invalid subscription_id or plan_id
           content:
             application/json:
               schema:
-                type: object
-                required:
-                - error
-                properties:
-                  error:
-                    type: string
+                $ref: '#/components/schemas/Error'
         '401':
-          description: Invalid, expired or revoked customer session
+          description: 'Invalid, expired or revoked customer session'
           content:
             application/json:
               schema:
-                type: object
-                required:
-                - error
-                properties:
-                  error:
-                    type: string
+                $ref: '#/components/schemas/Error'
         '404':
-          description: Subscription not found
+          description: Subscription not found, or the plan is not offered by this merchant
           content:
             application/json:
               schema:
-                type: object
-                required:
-                - error
-                properties:
-                  error:
-                    type: string
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Already on this plan, or the contract refused the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           description: Customer portal request failed
           content:
             application/json:
               schema:
-                type: object
-                required:
-                - error
-                properties:
-                  error:
-                    type: string
+                $ref: '#/components/schemas/Error'
         '503':
           description: Database or configuration unavailable
           content:
             application/json:
               schema:
+                $ref: '#/components/schemas/Error'
+  /customer-portal/retry:
+    post:
+      tags:
+      - Customer portal
+      summary: Retry a past-due payment
+      security:
+      - customerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subscription_id]
+              properties:
+                subscription_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Payment settled
+          content:
+            application/json:
+              schema:
                 type: object
-                required:
-                - error
+                required: [status, subscription_id, transaction_hash]
                 properties:
-                  error:
-                    type: string
+                  status: { const: settled }
+                  subscription_id: { type: string, format: uuid }
+                  transaction_hash: { type: [string, 'null'] }
+        '202':
+          description: Payment is still being processed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message]
+                properties:
+                  status: { const: pending }
+                  message: { type: string }
+        '400':
+          description: Invalid subscription_id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 'Invalid, expired or revoked customer session'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '402':
+          description: Balance or token allowance is too low
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: { type: string }
+                  code: { const: insufficient_funds }
+                  message: { type: string }
+                  token: { type: string, description: Token contract address (C...) }
+                  required_amount: { type: string, description: Raw token units }
+                  balance: { type: string, description: Raw token units }
+                  allowance: { type: string, description: Raw token units }
+                  balance_shortfall: { type: string, description: Raw token units }
+                  allowance_shortfall: { type: string, description: Raw token units }
+                  approval:
+                    type: [object, 'null']
+                    description: Unsigned token `approve` transaction, set only when the allowance is too low.
+                    properties:
+                      transaction_xdr: { type: string }
+                      network_passphrase: { type: string }
+                      amount: { type: string, description: Raw token units }
+                      expiration_ledger: { type: integer }
+        '404':
+          description: Subscription not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Not past due, no vault on-chain, or billing is blocked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Retried too recently
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Customer portal request failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The payment failed again
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Retries are not enabled, or configuration is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /customer-portal/open-vaults:
+    get:
+      tags:
+      - Customer portal
+      summary: List vaults left open by cancelled subscriptions
+      security:
+      - customerSession: []
+      responses:
+        '200':
+          description: Vaults the customer can still close
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [open_vaults]
+                properties:
+                  open_vaults:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        subscription_id: { type: string, format: uuid }
+                        plan_name: { type: [string, 'null'] }
+                        merchant_name: { type: [string, 'null'] }
+                        merchant_wallet_address: { type: string }
+                        cancelled_at: { type: [string, 'null'], format: date-time }
+        '401':
+          description: 'Invalid, expired or revoked customer session'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Customer portal request failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Database or configuration unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /customer-portal/cancel:
     post:
       tags:
@@ -1883,7 +2078,7 @@ paths:
                   error:
                     type: string
         '409':
-          description: Subscription is not active
+          description: Not active, past due or awaiting vault closure, or the vault is closed or still in use
           content:
             application/json:
               schema:
@@ -1986,7 +2181,6 @@ components:
         enum: ['true']
   schemas:
     Coupon:
-    CustomerPortalSubscription:
       type: object
       properties:
         id:
@@ -2020,12 +2214,6 @@ components:
           - 'null'
           minimum: 1
         expires_at:
-        plan_id:
-          type: string
-          format: uuid
-        status:
-          const: active
-        next_billing_date:
           type:
           - string
           - 'null'
@@ -2038,6 +2226,47 @@ components:
         created_at:
           type: string
           format: date-time
+    CustomerPortalSubscription:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plan_id: { type: [string, 'null'], format: uuid }
+        status: { type: string, enum: [active, past_due] }
+        customer_wallet_address: { type: string, description: Valid Stellar Ed25519 public address (G...) }
+        next_billing_date: { type: [string, 'null'], format: date-time }
+        created_at: { type: [string, 'null'], format: date-time }
+        plan_name: { type: [string, 'null'] }
+        amount_usdc_units: { type: [string, 'null'], description: Raw token units as a string (7 decimals), example: '290000000' }
+        interval_seconds: { type: [integer, 'null'], example: 2592000 }
+        currency: { type: string, example: USDC }
+        merchant_name: { type: [string, 'null'] }
+        merchant_wallet_address: { type: [string, 'null'] }
+        failure:
+          type: [object, 'null']
+          description: Set only when `status` is `past_due`.
+          properties:
+            code:
+              type: string
+              enum: [insufficient_balance, insufficient_allowance, expired_allowance, rpc_timeout, vault_terms_mismatch, unknown]
+            reason: { type: string }
+            occurred_at: { type: [string, 'null'], format: date-time }
+        access_ends_at:
+          type: [string, 'null']
+          format: date-time
+          description: When a past-due subscription is projected to be cancelled.
+        pending_plan_change:
+          type: [object, 'null']
+          properties:
+            plan_id: { type: string, format: uuid }
+            requested_at: { type: [string, 'null'], format: date-time }
+    CustomerPortalPlan:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: [string, 'null'] }
+        amount_usdc_units: { type: [string, 'null'], description: Raw token units as a string (7 decimals), example: '290000000' }
+        interval_seconds: { type: integer, example: 2592000 }
+        currency: { type: string, example: USDC }
     CouponValidationRequest:
       type: object
       required:
@@ -2113,29 +2342,6 @@ components:
           - not_applicable
         error:
           type: string
-        created_at:
-          type: string
-          format: date-time
-        plans:
-          type: object
-          properties:
-            name:
-              type: string
-            merchant_id:
-              type: string
-              format: uuid
-            usdc_amount:
-              type: integer
-            interval_seconds:
-              type: integer
-            merchants:
-              type: object
-              properties:
-                name:
-                  type: string
-                wallet_address:
-                  type: string
-                  description: Valid Stellar Ed25519 public address (G...)
     CustomerPortalReceipt:
       type: object
       properties:
