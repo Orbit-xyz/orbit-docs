@@ -7,8 +7,8 @@ const fn = (name: string, type: string) => ({
   inputs: [{ name: 'user', type }],
   output: null,
 });
-const snapshot = (functions: unknown[], routes: UpstreamSnapshot['routes']) =>
-  ({ abi: { functions }, routes }) as unknown as UpstreamSnapshot;
+const snapshot = (functions: unknown[], routes: UpstreamSnapshot['routes'], errors: UpstreamSnapshot['errors'] = []) =>
+  ({ abi: { functions }, routes, errors }) as unknown as UpstreamSnapshot;
 
 const before = snapshot([fn('pull_funds', 'address'), fn('cancel_vault', 'address')], [{ method: 'GET', path: '/plans' }]);
 
@@ -17,16 +17,19 @@ describe('compareSnapshots', () => {
     const same = { ...before, routes: [...before.routes, ...before.routes] };
     const drift = compareSnapshots(before, same);
     expect(hasDrift(drift)).toBe(false);
-    expect(renderDrift(drift, 'a'.repeat(40), 'b'.repeat(40))).toContain('No entrypoint or route has changed');
+    expect(renderDrift(drift, 'a'.repeat(40), 'b'.repeat(40))).toContain('No entrypoint, error code or route has changed');
   });
 
   it('reports changed signatures and new or removed routes', () => {
-    const after = snapshot([fn('pull_funds', 'u64'), fn('cancel_vault', 'address')], [{ method: 'POST', path: '/plans' }]);
+    const after = snapshot([fn('pull_funds', 'u64'), fn('cancel_vault', 'address')], [{ method: 'POST', path: '/plans' }], [
+      { enum: 'OrbitContractError', name: 'NewError', code: 327 },
+    ]);
     const drift = compareSnapshots(before, after);
     expect(drift[0].added).toHaveLength(1);
     expect(drift[0].added[0]).toContain('pull_funds');
     expect(drift[0].removed).toHaveLength(1);
-    expect(drift[1]).toMatchObject({ added: ['POST /plans'], removed: ['GET /plans'] });
+    expect(drift[1].added).toEqual(['OrbitContractError::NewError = 327']);
+    expect(drift[2]).toMatchObject({ added: ['POST /plans'], removed: ['GET /plans'] });
 
     const report = renderDrift(drift, 'a'.repeat(40), 'b'.repeat(40));
     expect(report).toContain('[`aaaaaaa`]');

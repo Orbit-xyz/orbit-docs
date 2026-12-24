@@ -20,6 +20,7 @@ const current = (file: string) => fs.readFileSync(file, 'utf8');
 const load = (read: (file: string) => string) => ({
   abi: JSON.parse(read('data/orbit_soroban.abi.json')),
   routes: JSON.parse(read('data/orbit-backend-routes.json')),
+  errors: JSON.parse(read('data/orbit-contract-errors.json')),
   commit: JSON.parse(read('data/orbit-upstream.json')).commit as string,
 });
 

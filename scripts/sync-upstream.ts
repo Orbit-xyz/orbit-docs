@@ -8,6 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { extractRoutes } from '../lib/api-coverage.ts';
+import { extractContractErrors } from '../lib/contract-errors.ts';
 
 const checkout = process.argv[2];
 if (!checkout) {
@@ -29,6 +30,8 @@ const routes = git('ls-tree', '-r', '--name-only', 'HEAD', 'apps/backend/')
   .sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method));
 
 fs.writeFileSync('data/orbit_soroban.abi.json', git('show', `HEAD:${pin.abiPath}`));
+const errors = extractContractErrors(git('show', 'HEAD:contracts/soroban/src/errors.rs'));
+fs.writeFileSync('data/orbit-contract-errors.json', `${JSON.stringify(errors, null, 2)}\n`);
 fs.writeFileSync('data/orbit-backend-routes.json', `${JSON.stringify(routes, null, 2)}\n`);
 fs.writeFileSync(pinFile, `${JSON.stringify({ ...pin, commit }, null, 2)}\n`);
-console.log(`Synced ${routes.length} route registrations and the contract ABI from ${commit.slice(0, 7)}`);
+console.log(`Synced ${routes.length} route registrations, ${errors.length} error codes and the contract ABI from ${commit.slice(0, 7)}`);

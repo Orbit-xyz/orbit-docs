@@ -1,0 +1,157 @@
+[
+  {
+    "enum": "OrbitContractError",
+    "name": "InvalidMerkleProof",
+    "code": 300
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "AlreadyClaimed",
+    "code": 301
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "MissingMerkleRoot",
+    "code": 302
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "InvalidRewardAmount",
+    "code": 303
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "UnauthorizedRootUpdate",
+    "code": 304
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "InvalidMerkleRoot",
+    "code": 305
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "VaultExpired",
+    "code": 306
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "LifetimeCapExceeded",
+    "code": 307
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "InvalidVaultLimit",
+    "code": 308
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "EmergencyPaused",
+    "code": 309
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "RateLimitExceeded",
+    "code": 310
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "InvalidRateLimit",
+    "code": 311
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "InvalidFeeConfig",
+    "code": 312
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "UnauthorizedAdmin",
+    "code": 313
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "InvalidMilestoneEscrow",
+    "code": 314
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "MilestoneAlreadyReleased",
+    "code": 315
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "MilestoneNotDisputed",
+    "code": 316
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "InvalidDisputeSplit",
+    "code": 317
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "VaultPaused",
+    "code": 318
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "RevenueSplitBpsMismatch",
+    "code": 319
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "InvalidRevenueSplit",
+    "code": 320
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "NotAShareholder",
+    "code": 321
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "InvalidBasketVault",
+    "code": 322
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "AdminNotConfigured",
+    "code": 323
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "YieldPositionOpen",
+    "code": 324
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "YieldPoolMisbehaved",
+    "code": 325
+  },
+  {
+    "enum": "OrbitContractError",
+    "name": "NoIdleCapital",
+    "code": 326
+  },
+  {
+    "enum": "DelegatedAuthError",
+    "name": "InvalidSignature",
+    "code": 1
+  },
+  {
+    "enum": "DelegatedAuthError",
+    "name": "InvalidNonce",
+    "code": 2
+  },
+  {
+    "enum": "DelegatedAuthError",
+    "name": "SignatureExpired",
+    "code": 3
+  },
+  {
+    "enum": "DelegatedAuthError",
+    "name": "InvalidAuthorization",
+    "code": 4
+  }
+]

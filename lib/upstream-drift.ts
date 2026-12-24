@@ -4,6 +4,7 @@ import { type ContractAbi, abiSignature, formatSignature } from './contract-cove
 export interface UpstreamSnapshot {
   abi: ContractAbi;
   routes: Pick<BackendRoute, 'method' | 'path'>[];
+  errors: { enum: string; name: string; code: number }[];
 }
 
 export interface Drift {
@@ -24,8 +25,10 @@ function diff(title: string, before: string[], after: string[]): Drift {
 export function compareSnapshots(before: UpstreamSnapshot, after: UpstreamSnapshot): Drift[] {
   const signatures = ({ abi }: UpstreamSnapshot) => abi.functions.map((fn) => formatSignature(abiSignature(fn)));
   const routes = (snapshot: UpstreamSnapshot) => snapshot.routes.map(({ method, path }) => `${method} ${path}`);
+  const errors = (snapshot: UpstreamSnapshot) => snapshot.errors.map((e) => `${e.enum}::${e.name} = ${e.code}`);
   return [
     diff('Contract entrypoints', signatures(before), signatures(after)),
+    diff('Contract error codes', errors(before), errors(after)),
     diff('Backend routes', routes(before), routes(after)),
   ];
 }
@@ -41,7 +44,7 @@ export function renderDrift(drift: Drift[], from: string, to: string): string {
     entries.length > 0 ? [`**${label} (${entries.length})**`, '', ...entries.map((entry) => `- \`${entry}\``), ''] : [];
   const lines = ['## Docs drift', '', `The docs are pinned to Orbit ${link(from)}. The latest commit is ${link(to)}.`, ''];
 
-  if (!hasDrift(drift)) return [...lines, 'No entrypoint or route has changed.', ''].join('\n');
+  if (!hasDrift(drift)) return [...lines, 'No entrypoint, error code or route has changed.', ''].join('\n');
   for (const { title, added, removed } of drift) {
     if (added.length + removed.length === 0) continue;
     lines.push(`### ${title}`, '', ...list('Added upstream', added), ...list('Removed upstream', removed));
