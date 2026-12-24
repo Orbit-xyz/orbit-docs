@@ -1,0 +1,27 @@
+---
+title: "Examples"
+description: "Small projects you can copy and run, each tested in CI."
+---
+
+Each example is a complete project with its own README and tests, in the [`examples` folder](https://github.com/Orbit-xyz/orbit-docs/tree/main/examples) of the docs repository.
+
+| Example | Language | What it shows |
+|---|---|---|
+| [Express webhook receiver](https://github.com/Orbit-xyz/orbit-docs/tree/main/examples/express-webhook-receiver) | TypeScript | Check webhook signatures, and handle each delivery once even when Orbit retries it |
+| [Pay a payroll CSV](https://github.com/Orbit-xyz/orbit-docs/tree/main/examples/payroll-csv-disburse) | TypeScript | Pay a list of recipients with [`batch_disburse`](/contracts/batch-disburse) on testnet, with a dry run first |
+| [Python API client](https://github.com/Orbit-xyz/orbit-docs/tree/main/examples/python-api-client) | Python | Call the Merchant API with an [API key](/api-reference/authentication) and [idempotency keys](/api-reference/idempotency) |
+
+## Get one
+
+```bash
+git clone --depth 1 https://github.com/Orbit-xyz/orbit-docs.git
+cd orbit-docs/examples/payroll-csv-disburse
+npm install
+npm test
+```
+
+The payroll example makes a real payout between throwaway testnet accounts every week. The others are tested on every change against a local server, so they need no Orbit backend.
+
+## Single functions
+
+For shorter samples, see the TypeScript tabs on [`create_vault`](/contracts/create-vault), [`pull_funds`](/contracts/pull-funds) and [`batch_disburse`](/contracts/batch-disburse). Those also run on testnet every week.

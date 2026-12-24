@@ -1,0 +1,21 @@
+{
+  "name": "orbit-payroll-csv-disburse",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node index.ts",
+    "test": "node --test csv.test.ts",
+    "test:testnet": "node --test testnet.test.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}

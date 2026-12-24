@@ -3,6 +3,7 @@ Allbridge
 Friendbot
 Frontmatter
 Fumadocs
+HMAC
 LOBSTR
 Mintlify
 Soroban

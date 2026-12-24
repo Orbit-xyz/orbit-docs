@@ -40,6 +40,7 @@ lib/                      # source loader, nav config, docs checks
 scripts/                  # command-line checks run in CI
 data/                     # contract ABI and backend routes pinned from Orbit-xyz/Orbit
 e2e/                      # Playwright browser and accessibility tests
+examples/                 # runnable projects, each with its own README
 examples/snippets/        # samples shown on the contract pages, run on testnet
 public/openapi.yaml       # Merchant API spec
 ```

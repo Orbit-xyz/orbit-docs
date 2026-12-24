@@ -1,7 +1,7 @@
 {
   "version": "0.2",
   "language": "en,en-GB",
-  "files": ["content/**/*.mdx", "*.md"],
+  "files": ["content/**/*.mdx", "*.md", "examples/*/README.md"],
   "ignorePaths": ["CODE_OF_CONDUCT.md", "Doc-repo_contributions.md", "APPEAL_LOG.md", "issue-drafts.md"],
   "ignoreRegExpList": [
     "/^[ \\t]*```[\\s\\S]*?^[ \\t]*```/gm",

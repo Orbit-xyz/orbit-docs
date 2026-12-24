@@ -28,6 +28,9 @@ jobs:
         run: npm ci
       - name: Run the contract page samples
         run: npm run test:testnet
+      - name: Run the payroll example
+        working-directory: examples/payroll-csv-disburse
+        run: npm ci && npm run test:testnet
 
   quickstart:
     runs-on: ubuntu-latest

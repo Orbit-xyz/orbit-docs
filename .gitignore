@@ -1,5 +1,7 @@
 # deps
 /node_modules
+/examples/*/node_modules
+__pycache__/
 
 # generated content
 .source
