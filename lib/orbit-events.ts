@@ -1,0 +1,68 @@
+/** Field names of the events OrbitContract publishes. The first topic is the event name. */
+export const ORBIT_EVENTS: Record<string, { topics: string[]; data: string[] }> = {
+  vault_created: {
+    topics: ['user', 'merchant'],
+    data: ['token', 'amount_per_interval', 'interval_seconds', 'trial_end_timestamp', 'setup_fee'],
+  },
+  trial_vault_created: {
+    topics: ['user', 'merchant'],
+    data: ['token', 'amount_per_interval', 'interval_seconds', 'trial_end_timestamp', 'setup_fee'],
+  },
+  funds_pulled: { topics: ['user', 'merchant'], data: ['amount_per_interval', 'timestamp'] },
+  payment_status_updated: { topics: ['user', 'merchant'], data: ['payment_status', 'timestamp'] },
+  metered_vault_created: {
+    topics: ['user', 'merchant'],
+    data: ['token', 'max_amount_per_interval', 'interval_seconds'],
+  },
+  elasticity_configured: { topics: ['user', 'merchant'], data: ['overdraft_percentage'] },
+  metered_funds_pulled: { topics: ['user', 'merchant'], data: ['amount', 'epoch_spent', 'max_amount_per_interval'] },
+  batch_disbursed: { topics: ['sender'], data: ['token', 'recipient_count', 'total_amount'] },
+  vault_cancelled: { topics: ['user', 'merchant'], data: [] },
+  vault_paused: { topics: ['user', 'merchant'], data: [] },
+  vault_resumed: { topics: ['user', 'merchant'], data: [] },
+  vault_terms_updated: { topics: ['user', 'merchant'], data: ['new_amount', 'new_interval_seconds'] },
+  merchant_vault_cancelled: { topics: ['user', 'merchant'], data: [] },
+  subscriber_refunded: { topics: ['merchant', 'user'], data: ['token', 'refund_amount'] },
+};
+
+/** Events of the Stellar Asset Contract. The last topic is the asset. */
+const TOKEN_EVENTS: Record<string, { topics: string[]; data: string[] }> = {
+  transfer: { topics: ['from', 'to', 'asset'], data: ['amount'] },
+  approve: { topics: ['from', 'spender', 'asset'], data: ['amount', 'live_until_ledger'] },
+};
+
+export interface NativeEvent {
+  contractId: string;
+  topics: unknown[];
+  data: unknown;
+}
+
+export interface DecodedEvent {
+  name: string;
+  contractId: string;
+  source: 'Orbit' | 'Token' | 'Other';
+  fields: { name: string; value: string }[];
+}
+
+const show = (value: unknown): string =>
+  value !== null && typeof value === 'object'
+    ? JSON.stringify(value, (_key, inner) => (typeof inner === 'bigint' ? inner.toString() : inner))
+    : String(value);
+
+/** Names the topics and data of an event whose values are already converted to JavaScript. */
+export function decodeEvent({ contractId, topics, data }: NativeEvent, orbitId: string): DecodedEvent {
+  const [first, ...rest] = topics;
+  const name = typeof first === 'string' ? first : 'unknown';
+  const source = contractId === orbitId ? 'Orbit' : name in TOKEN_EVENTS ? 'Token' : 'Other';
+  const schema = source === 'Orbit' ? ORBIT_EVENTS[name] : source === 'Token' ? TOKEN_EVENTS[name] : undefined;
+  const values = Array.isArray(data) ? data : data === null || data === undefined ? [] : [data];
+  return {
+    name,
+    contractId,
+    source,
+    fields: [
+      ...rest.map((value, i) => ({ name: schema?.topics[i] ?? `topic ${i + 1}`, value: show(value) })),
+      ...values.map((value, i) => ({ name: schema?.data[i] ?? `data ${i}`, value: show(value) })),
+    ],
+  };
+}

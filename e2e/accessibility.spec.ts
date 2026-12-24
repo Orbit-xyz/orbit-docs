@@ -6,8 +6,12 @@ const pages = [
   '/quickstart',
   '/contracts/create-vault',
   '/contracts/coverage',
+  '/contracts/errors',
+  '/contracts/events',
   '/contracts/get-vault',
   '/api-reference/overview',
+  '/api-reference/idempotency',
+  '/api-reference/payment-links',
   '/subscriptions/billing-cycles',
   '/checkout/widget',
 ];

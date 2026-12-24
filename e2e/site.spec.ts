@@ -7,7 +7,9 @@ test('search opens with the keyboard and finds a page', async ({ page }) => {
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 1_000 });
   }).toPass();
   await page.getByRole('dialog').getByRole('combobox').fill('batch_disburse');
-  await expect(page.getByRole('dialog').getByText('batch_disburse').first()).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('batch_disburse').first()).toBeVisible({
+    timeout: 15_000, // The server builds the search index on the first request.
+  });
 });
 
 test('unknown pages show the 404 page', async ({ page }) => {

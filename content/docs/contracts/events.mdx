@@ -26,6 +26,10 @@ State-changing entrypoints publish events when they succeed. Some feature calls 
 | `merchant_vault_cancelled` | [`merchant_cancel_vault`](/contracts/merchant-cancel-vault) | `(merchant_vault_cancelled, user, merchant)` | `()` |
 | `subscriber_refunded` | [`refund_subscriber`](/contracts/refund-subscriber) | `(subscriber_refunded, merchant, user)` | `(token, refund_amount)` |
 
+## Decode a transaction
+
+<EventDecoder />
+
 ## Fields
 
 ### `vault_created`

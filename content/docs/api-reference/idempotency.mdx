@@ -48,6 +48,10 @@ The API stores the key with the request path and a hash of the JSON body. Key or
 
 A replay returns whatever the first request returned, including a `4xx`. If the first `POST /plans` failed validation, retrying with the same key returns the same `400`. Fix the body and use a new key.
 
+### Try it
+
+<IdempotencyDemo />
+
 ## How long keys are kept
 
 | | Default | Variable |
