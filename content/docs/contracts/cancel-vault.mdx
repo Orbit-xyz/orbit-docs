@@ -73,5 +73,5 @@ To also revoke the allowance, set it to `0` on the token:
 
 ```bash
 stellar contract invoke --id $USDC --source subscriber --network testnet -- \
-  approve --from $SUBSCRIBER --spender $ORBIT --amount 0 --expiration_ledger 0
+  approve --from $SUBSCRIBER --spender $ORBIT --amount 0 --live_until_ledger 0
 ```

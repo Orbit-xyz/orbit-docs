@@ -39,8 +39,11 @@ sum(i=1..N) splits[i].amount <= allowance(sender, orbit)
 ## From the CLI
 
 ```bash
+# The approval only has to last until the payout. This is about one day.
+export LIVE_UNTIL=$(( $(stellar ledger latest --network testnet | awk '/^Sequence/ {print $2}') + 17280 ))
+
 stellar contract invoke --id $TOKEN --source treasury --network testnet -- \
-  approve --from $TREASURY --spender $ORBIT --amount 95000000000 --live_until_ledger 5000000
+  approve --from $TREASURY --spender $ORBIT --amount 95000000000 --live_until_ledger $LIVE_UNTIL
 
 stellar contract invoke --id $ORBIT --source treasury --network testnet -- \
   batch_disburse \

@@ -87,4 +87,4 @@ Sign and submit promptly. The transaction has a 30 second timeout, so prepare a 
 | `500` | Simulation failed, or the server is missing `ORBIT_CONTRACT_ID`. See [contract errors](/contracts/errors) |
 | `503` | (Fiat plans) no exchange rate is available |
 
-A simulation failure usually means the pull would fail on-chain, for example `Too early to pull funds` or a missing vault. Fix the cause before preparing again.
+A simulation failure usually means the pull would fail on-chain, for example because the interval has not elapsed or there is no vault. Fix the cause before preparing again.

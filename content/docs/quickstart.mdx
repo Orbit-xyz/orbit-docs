@@ -19,6 +19,9 @@ This guide runs a full billing cycle against the deployed Orbit contract on Stel
 
     # Testnet native-asset SAC. Use it as a stand-in for USDC so no trustline is needed.
     export TOKEN=$(stellar contract id asset --asset native --network testnet)
+
+    # Token approvals expire at a ledger number. This is about 170 days from now.
+    export LIVE_UNTIL=$(( $(stellar ledger latest --network testnet | awk '/^Sequence/ {print $2}') + 3000000 ))
     ```
   </Step>
 
@@ -41,7 +44,7 @@ This guide runs a full billing cycle against the deployed Orbit contract on Stel
 
 <Steps>
   <Step title="Subscriber approves Orbit on the token">
-    The allowance caps the total Orbit can ever move for this subscriber. This one covers 12 cycles of 29 units.
+    The allowance caps the total Orbit can move for this subscriber. This one is enough for 12 cycles of 29 units, but it expires after about 170 days, so a monthly subscriber has to approve again before then.
 
     ```bash
     stellar contract invoke --id $TOKEN --source subscriber --network testnet -- \
@@ -49,11 +52,11 @@ This guide runs a full billing cycle against the deployed Orbit contract on Stel
       --from $SUBSCRIBER \
       --spender $ORBIT \
       --amount 3480000000 \
-      --live_until_ledger 5000000
+      --live_until_ledger $LIVE_UNTIL
     ```
 
     <Warning>
-      `live_until_ledger` must be in the future and within the network's maximum entry TTL. After that ledger the allowance expires and every pull fails.
+      `live_until_ledger` must be in the future, and at most `3110400` ledgers (about 180 days) ahead on testnet. After that ledger the allowance expires and every pull fails.
     </Warning>
   </Step>
 
@@ -81,12 +84,12 @@ This guide runs a full billing cycle against the deployed Orbit contract on Stel
   </Step>
 
   <Step title="Confirm the cadence guard">
-    Run the same pull again. It fails with `Too early to pull funds` because 30 days have not passed on the ledger.
+    Run the same pull again. It fails because 30 days have not passed on the ledger. The deployed contract does not return its message text, so the CLI shows `Error(WasmVm, InvalidAction)`. See [contract errors](/contracts/errors#panic-messages).
 
     ```bash
     stellar contract invoke --id $ORBIT --source merchant --network testnet -- \
       pull_funds --user $SUBSCRIBER --merchant $MERCHANT
-    # Error: ... Too early to pull funds
+    # Error: ... Error(WasmVm, InvalidAction)
     ```
   </Step>
 </Steps>
@@ -97,7 +100,7 @@ This guide runs a full billing cycle against the deployed Orbit contract on Stel
   <Step title="Merchant approves Orbit for the payroll total">
     ```bash
     stellar contract invoke --id $TOKEN --source merchant --network testnet -- \
-      approve --from $MERCHANT --spender $ORBIT --amount 100000000 --live_until_ledger 5000000
+      approve --from $MERCHANT --spender $ORBIT --amount 100000000 --live_until_ledger $LIVE_UNTIL
     ```
   </Step>
 

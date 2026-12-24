@@ -52,6 +52,10 @@ Returned by `create_vault_delegated` and `batch_create_vaults_delegated`.
 
 ## Panic messages
 
+<Warning>
+  Callers do not receive these messages. Release builds of the contract, including the testnet deployment, strip them, so every failed Orbit check in this table surfaces as `HostError: Error(WasmVm, InvalidAction)`. Token failures, marked SAC, keep their own code. Use the table to work out which check failed. The text appears only in contract tests and in builds made with the `release-with-logs` profile.
+</Warning>
+
 | Message / source | Entrypoint | Cause | Fix |
 |---|---|---|---|
 | `amount_per_interval must be positive` | `create_vault` and vault creation entrypoints | `amount_per_interval <= 0` | Pass an amount greater than zero, in raw token units |
@@ -82,18 +86,23 @@ Returned by `create_vault_delegated` and `batch_create_vaults_delegated`.
 | `Interval spending limit exceeded` | `pull_metered_funds` | The interval's cumulative amount would exceed its strict or elastic allowance, or overflow `i128` | Reduce the amount or wait for a new epoch |
 | `Overdraft limit exceeded` | `pull_metered_funds` | Elastic overage exceeds the configured percentage | Keep the amount within the elastic allowance |
 | Auth error | Entrypoints with a required signer | Required signer missing | Sign with the required `user`, `merchant` or `sender` |
-| Allowance error (SAC) | `pull_funds`, `pull_metered_funds`, `batch_disburse`, `refund_subscriber` | Allowance too low, expired or revoked. For `refund_subscriber` this is the merchant's allowance to Orbit | Re-approve Orbit on the token |
-| Balance error (SAC) | `pull_funds`, `pull_metered_funds`, `batch_disburse`, `refund_subscriber` | Source lacks tokens | Fund the wallet |
+| `Error(Contract, #9)`: allowance error (SAC) | `pull_funds`, `pull_metered_funds`, `batch_disburse`, `refund_subscriber` | Allowance too low, expired or revoked. For `refund_subscriber` this is the merchant's allowance to Orbit | Re-approve Orbit on the token |
+| `Error(Contract, #10)`: balance error (SAC) | `pull_funds`, `pull_metered_funds`, `batch_disburse`, `refund_subscriber` | Source lacks tokens | Fund the wallet |
 | Trustline error (SAC) | `pull_funds`, `pull_metered_funds`, `batch_disburse`, `refund_subscriber` | Receiving `G...` account has no trustline | Add a trustline for the asset |
 | Arithmetic overflow | `pull_funds` | `last_pull + interval` overflows `u64` | Use a realistic `interval_seconds` |
 
 ## Catch errors before signing
 
-Always simulate first. `rpc.Server.prepareTransaction` (JS) and `stellar contract invoke --send=no` (CLI) both surface these messages without spending a fee.
+Always simulate first. `rpc.Server.prepareTransaction` (JS) and `stellar contract invoke --send=no` (CLI) both surface the failure without spending a fee. Typed errors carry a code. A panic does not say which check failed, so compare the call with your own records, such as the time of the last settled pull.
 
 ```ts
 const sim = await server.simulateTransaction(tx);
 if (rpc.Api.isSimulationError(sim)) {
-  if (sim.error.includes("Too early to pull funds")) { /* reschedule */ }
+  const code = sim.error.match(/Error\(Contract, #(\d+)\)/)?.[1];
+  if (code) {
+    // 9: allowance too low or expired. 10: balance too low. Otherwise, a typed Orbit error.
+  } else if (sim.error.includes("Error(WasmVm, InvalidAction)")) {
+    // A panic: the vault is missing, the interval has not elapsed, and so on.
+  }
 }
 ```

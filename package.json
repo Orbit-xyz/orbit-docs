@@ -12,7 +12,14 @@
     "check:api": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-api-coverage.ts",
     "check:links": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-external-links.ts",
     "sync:upstream": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sync-upstream.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:testnet": "vitest run --dir examples/snippets --retry 1",
+    "test:quickstart": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-quickstart.ts",
+    "test:coverage": "vitest run --dir lib --coverage",
+    "test:lighthouse": "npx --yes @lhci/cli@0.18.0 autorun",
+    "report:drift": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/report-drift.ts",
+    "lint:openapi": "redocly lint public/openapi.yaml",
+    "lint:spelling": "cspell --no-progress"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0",
@@ -31,12 +38,16 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.1",
+    "@redocly/cli": "^2.99.0",
+    "@stellar/freighter-api": "^6.0.2",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/js-yaml": "^4.0.9",
     "@types/mdx": "^2.0.14",
     "@types/node": "^26.6.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "cspell": "^10.7.0",
     "postcss": "^8.5.28",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",

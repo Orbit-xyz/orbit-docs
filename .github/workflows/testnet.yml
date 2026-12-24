@@ -1,0 +1,47 @@
+name: Testnet samples
+
+# Runs the documented samples and the quickstart against Stellar Testnet,
+# with throwaway accounts funded by Friendbot. No secrets are used.
+on:
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  samples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install exact dependencies
+        run: npm ci
+      - name: Run the contract page samples
+        run: npm run test:testnet
+
+  quickstart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the Stellar CLI
+        uses: stellar/stellar-cli@v28.0.0
+      - name: Run every quickstart command
+        run: npm run test:quickstart

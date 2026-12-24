@@ -82,9 +82,11 @@ Amounts on chain are integers in raw token units, and USDC has 7 decimals, so 29
 
 ## Failure handling
 
+The quoted messages below are checks in the contract source. The deployed contract returns only `Error(WasmVm, InvalidAction)` for them, as explained in [contract errors](/contracts/errors#panic-messages).
+
 | Failure | Meaning | Action |
 |---|---|---|
 | `Too early to pull funds` | Interval not elapsed | Retry after `last_pull + interval` |
-| SAC allowance error | Allowance spent, expired or revoked | Mark past due and ask the subscriber to re-approve |
-| SAC balance error | Subscriber lacks funds | Retry later and notify the subscriber |
+| `Error(Contract, #9)`: SAC allowance error | Allowance spent, expired or revoked | Mark past due and ask the subscriber to re-approve |
+| `Error(Contract, #10)`: SAC balance error | Subscriber lacks funds | Retry later and notify the subscriber |
 | `Vault does not exist` | No vault for this pair | Subscriber never completed `create_vault` |

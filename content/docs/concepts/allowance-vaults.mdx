@@ -84,6 +84,10 @@ allowance         = 3480000000           # 348 USDC
 ledgers per cycle ~ 2592000 / 5 = 518400
 ```
 
+<Warning>
+  An approval cannot outlive the network's maximum entry TTL, which is `3110400` ledgers (about 180 days) on testnet. For monthly billing that is at most 6 cycles, even if the amount covers more. Ask the subscriber to approve again before `live_until_ledger`, or pulls will fail.
+</Warning>
+
 <Tip>
   A short allowance that you top up on renewal gives subscribers more control than one large, long-lived allowance. The dashboard can prompt for re-approval when the allowance is about to run out.
 </Tip>

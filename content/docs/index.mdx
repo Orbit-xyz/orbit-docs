@@ -115,8 +115,10 @@ Orbit is for teams that already get paid in stablecoins and want billing that ru
 
   <Step title="Subscriber approves Orbit and opens a vault">
     ```bash
+    export LIVE_UNTIL=$(( $(stellar ledger latest --network testnet | awk '/^Sequence/ {print $2}') + 3000000 ))
+
     stellar contract invoke --id $TOKEN --source subscriber --network testnet -- \
-      approve --from $SUBSCRIBER --spender $ORBIT --amount 3480000000 --live_until_ledger 5000000
+      approve --from $SUBSCRIBER --spender $ORBIT --amount 3480000000 --live_until_ledger $LIVE_UNTIL
 
     stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
       create_vault --user $SUBSCRIBER --merchant $MERCHANT --token $TOKEN \

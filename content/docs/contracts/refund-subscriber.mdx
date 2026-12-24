@@ -91,8 +91,11 @@ See [contract errors](/contracts/errors) for the full list.
 Approve Orbit to move the refund from the merchant's wallet, then refund 14.5 USDC:
 
 ```bash
+# About one day from now.
+export LIVE_UNTIL=$(( $(stellar ledger latest --network testnet | awk '/^Sequence/ {print $2}') + 17280 ))
+
 stellar contract invoke --id $USDC --source merchant --network testnet -- \
-  approve --from $MERCHANT --spender $ORBIT --amount 145000000 --expiration_ledger $EXPIRATION_LEDGER
+  approve --from $MERCHANT --spender $ORBIT --amount 145000000 --live_until_ledger $LIVE_UNTIL
 
 stellar contract invoke --id $ORBIT --source merchant --network testnet -- \
   refund_subscriber --merchant $MERCHANT --user $SUBSCRIBER --token $USDC --refund_amount 145000000

@@ -10,6 +10,7 @@ import { ApiCoverage } from '@/components/api-coverage';
 import { ContractCoverage } from '@/components/contract-coverage';
 import { Mermaid } from '@/components/mermaid';
 import { OpenApiPlayground } from '@/components/openapi-playground';
+import { TestedOnTestnet } from '@/components/tested-on-testnet';
 import { UnitConverter } from '@/components/unit-converter';
 import { VaultInspector } from '@/components/vault-inspector';
 import { WidgetConfigurator } from '@/components/widget-configurator';
@@ -127,6 +128,7 @@ export function getMDXComponents(components?: MDXComponents) {
     ContractCoverage,
     Mermaid,
     OpenApiPlayground,
+    TestedOnTestnet,
     UnitConverter,
     VaultInspector,
     WidgetConfigurator,
