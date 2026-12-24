@@ -2,6 +2,11 @@
 @import 'fumadocs-ui/css/neutral.css';
 @import 'fumadocs-ui/css/preset.css';
 
+/* The preset's muted text is below WCAG AA contrast on light grey surfaces. */
+:root:not(.dark) {
+  --color-fd-muted-foreground: hsl(0, 0%, 38%);
+}
+
 html {
   scrollbar-gutter: stable;
 }

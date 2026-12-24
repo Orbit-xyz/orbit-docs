@@ -236,7 +236,7 @@ export function VaultInspector() {
       </form>
 
       {error && (
-        <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
+        <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-800 dark:text-red-400">
           {error}
         </div>
       )}
@@ -293,7 +293,7 @@ export function VaultInspector() {
         <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-fd-muted-foreground">
           Equivalent Stellar CLI command
         </div>
-        <pre className="overflow-x-auto font-mono text-xs text-fd-foreground">{cliCommand}</pre>
+        <pre tabIndex={0} className="overflow-x-auto font-mono text-xs text-fd-foreground">{cliCommand}</pre>
       </div>
     </div>
   );

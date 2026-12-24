@@ -294,7 +294,7 @@ export function WidgetConfigurator() {
             </div>
           </div>
 
-          <pre className="overflow-x-auto rounded-lg border bg-fd-background p-3 font-mono text-xs text-fd-foreground">
+          <pre tabIndex={0} className="overflow-x-auto rounded-lg border bg-fd-background p-3 font-mono text-xs text-fd-foreground">
             {jsxSnippet}
           </pre>
         </div>
@@ -320,7 +320,7 @@ export function WidgetConfigurator() {
             </button>
           ))}
         </div>
-        <pre className="overflow-x-auto rounded-lg border bg-fd-background p-3 font-mono text-xs text-fd-foreground">
+        <pre tabIndex={0} className="overflow-x-auto rounded-lg border bg-fd-background p-3 font-mono text-xs text-fd-foreground">
           {selectedEvent.payload}
         </pre>
       </div>

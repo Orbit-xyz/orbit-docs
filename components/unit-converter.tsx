@@ -125,7 +125,7 @@ export function UnitConverter() {
             />
           </div>
 
-          {amountError && <p className="text-xs text-red-500">{amountError}</p>}
+          {amountError && <p className="text-xs text-red-700 dark:text-red-400">{amountError}</p>}
         </div>
 
         <div className="space-y-3">
@@ -184,7 +184,7 @@ export function UnitConverter() {
               </div>
             </div>
           ) : (
-            <p className="text-xs text-red-500">Enter a positive integer number of seconds.</p>
+            <p className="text-xs text-red-700 dark:text-red-400">Enter a positive integer number of seconds.</p>
           )}
         </div>
       </div>

@@ -4,11 +4,11 @@ import { useMemo, useState } from 'react';
 import type { OpenApiEndpoint } from '@/lib/openapi';
 
 const METHOD_BADGE: Record<string, string> = {
-  GET: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-  POST: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
-  PUT: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
-  PATCH: 'bg-violet-500/15 text-violet-600 dark:text-violet-400',
-  DELETE: 'bg-red-500/15 text-red-600 dark:text-red-400',
+  GET: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-400',
+  POST: 'bg-blue-500/15 text-blue-800 dark:text-blue-400',
+  PUT: 'bg-amber-500/15 text-amber-800 dark:text-amber-400',
+  PATCH: 'bg-violet-500/15 text-violet-800 dark:text-violet-400',
+  DELETE: 'bg-red-500/15 text-red-800 dark:text-red-400',
 };
 
 interface OpenApiExplorerProps {
@@ -280,7 +280,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
                   <div className="font-mono text-xs">
                     <span className="text-fd-foreground">{param.name}</span>{' '}
                     <span className="text-fd-muted-foreground">({param.in})</span>
-                    {param.required && <span className="ml-1 text-red-500">*</span>}
+                    {param.required && <span className="ml-1 text-red-700 dark:text-red-400">*</span>}
                   </div>
                   <input
                     type="text"
@@ -344,7 +344,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
                 TypeScript
               </button>
             </div>
-            <pre className="overflow-x-auto font-mono text-xs text-fd-foreground">
+            <pre tabIndex={0} className="overflow-x-auto font-mono text-xs text-fd-foreground">
               {snippetTab === 'curl' ? curlSnippet : tsSnippet}
             </pre>
           </div>
@@ -354,7 +354,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
               <div className="mb-1 text-xs font-semibold text-fd-foreground">
                 {responseState.error ? 'Request Error' : `Live Response (${responseState.status})`}
               </div>
-              <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-fd-foreground">
+              <pre tabIndex={0} className="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-fd-foreground">
                 {responseState.error ?? responseState.body}
               </pre>
             </div>
@@ -369,7 +369,7 @@ export function OpenApiExplorer({ endpoints, defaultBaseUrl }: OpenApiExplorerPr
                     {resp.status}: {resp.description || 'Response'}
                   </summary>
                   {resp.exampleJson && (
-                    <pre className="mt-2 overflow-x-auto font-mono text-[11px] text-fd-muted-foreground">
+                    <pre tabIndex={0} className="mt-2 overflow-x-auto font-mono text-[11px] text-fd-muted-foreground">
                       {resp.exampleJson}
                     </pre>
                   )}
