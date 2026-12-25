@@ -59,6 +59,16 @@ A billing cycle is one successful `pull_funds`. Only the merchant can sign it, b
 
 See [Trials and grace periods](/subscriptions/free-trials-and-grace-periods) for trial timing and what happens after a missed payment. For variable charges, see [Metered billing](/subscriptions/metered-billing).
 
+### Simulate a schedule
+
+Try a trial, a late payment or a pause, and see how each one moves later pulls.
+
+<BillingScheduleSimulator />
+
+<Note>
+  Trials, grace periods and pausing are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`.
+</Note>
+
 ## How `next_billing_date` is calculated
 
 When a pull through `POST /trigger-pull` is confirmed on-chain, the API sets:

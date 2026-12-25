@@ -7,11 +7,13 @@ import { Step as FdStep, Steps } from 'fumadocs-ui/components/steps';
 import { Tab as FdTab, Tabs as FdTabs } from 'fumadocs-ui/components/tabs';
 import { Children, isValidElement, type ReactNode } from 'react';
 import { ApiCoverage } from '@/components/api-coverage';
+import { BillingScheduleSimulator } from '@/components/billing-schedule-simulator';
 import { ContractCoverage } from '@/components/contract-coverage';
 import { ContractErrorDecoder } from '@/components/contract-error-decoder';
 import { CreateVaultDemo } from '@/components/create-vault-demo';
 import { EventDecoder } from '@/components/event-decoder';
 import { IdempotencyDemo } from '@/components/idempotency-demo';
+import { MerkleProofGenerator } from '@/components/merkle-proof-generator';
 import { Mermaid } from '@/components/mermaid';
 import { OpenApiPlayground } from '@/components/openapi-playground';
 import { PaymentLinkBuilder } from '@/components/payment-link-builder';
@@ -19,6 +21,7 @@ import { TestedOnTestnet } from '@/components/tested-on-testnet';
 import { UnitConverter } from '@/components/unit-converter';
 import { VaultCostEstimator } from '@/components/vault-cost-estimator';
 import { VaultInspector } from '@/components/vault-inspector';
+import { WebhookVerifier } from '@/components/webhook-verifier';
 import { WidgetConfigurator } from '@/components/widget-configurator';
 
 // Mintlify-style primitives mapped onto Fumadocs, so content stays portable.
@@ -134,15 +137,18 @@ export function getMDXComponents(components?: MDXComponents) {
     ContractCoverage,
     Mermaid,
     OpenApiPlayground,
+    BillingScheduleSimulator,
     ContractErrorDecoder,
     CreateVaultDemo,
     EventDecoder,
     IdempotencyDemo,
+    MerkleProofGenerator,
     PaymentLinkBuilder,
     VaultCostEstimator,
     TestedOnTestnet,
     UnitConverter,
     VaultInspector,
+    WebhookVerifier,
     WidgetConfigurator,
     ...components,
   } satisfies MDXComponents;

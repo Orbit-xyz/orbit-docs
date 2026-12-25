@@ -1,0 +1,45 @@
+---
+title: "Merkle payroll proofs"
+description: "Build the root and the per-recipient proofs for a payroll that people claim themselves."
+---
+
+[`batch_disburse`](/contracts/batch-disburse) pays everyone in one transaction, so the list has to fit in one. A Merkle payroll does not: the sender locks the total and publishes one 32-byte root, and each recipient claims their own payment with a proof.
+
+<Note>
+  **Preview.** `create_merkle_payroll` and `claim_merkle_payroll` are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. You can build and check proofs today, but not submit them there.
+</Note>
+
+## Build the proofs
+
+<MerkleProofGenerator />
+
+The CSV has two columns. Amounts are in raw units, so 42.5 USDC is `425000000`.
+
+```csv
+recipient,amount_raw
+GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5,425000000
+```
+
+A recipient can appear more than once with different amounts. The same recipient with the same amount is refused, because the contract pays each leaf once and the second payment could never be claimed.
+
+## What to do with the output
+
+| Field | Where it goes |
+|---|---|
+| `root` | `merkle_root` in `create_merkle_payroll` |
+| `total_amount` | `total_amount` in `create_merkle_payroll`. The sender must have approved at least this much |
+| `claims[].amount` and `claims[].proof` | `amount` and `proof` in `claim_merkle_payroll`, sent to that recipient |
+
+<Warning>
+  Keep the file. The contract stores only the root, so a recipient without their proof cannot claim. You can rebuild it from the same CSV with the rows in the same order.
+</Warning>
+
+## How the tree is built
+
+- **Leaf:** SHA-256 of the recipient's address as `ScVal` XDR, followed by the amount as 16 big-endian bytes.
+- **Pair:** SHA-256 of the two hashes, smaller one first. A proof therefore needs no left or right markers.
+- **Odd node:** a hash without a sibling moves up unchanged.
+
+The tool's tests compare its output with values made by `merkle_leaf` and `merkle_hash_pair` in the [contract source](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L7455-L7478).
+
+To build proofs from a script instead, use the [Merkle payroll example](/examples).

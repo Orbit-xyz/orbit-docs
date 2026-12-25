@@ -12,6 +12,8 @@ const pages = [
   '/api-reference/overview',
   '/api-reference/idempotency',
   '/api-reference/payment-links',
+  '/api-reference/webhooks',
+  '/payroll/merkle-payroll',
   '/subscriptions/billing-cycles',
   '/checkout/widget',
 ];

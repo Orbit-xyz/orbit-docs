@@ -53,6 +53,58 @@ test('the payment link builder updates the request and flags bad fields', async 
   await expect(page.getByText('Must be a full https:// address.')).toBeVisible();
 });
 
+test('the webhook verifier passes a signed sample and names the failing step', async ({ page }) => {
+  await page.goto('/api-reference/webhooks');
+  const steps = page.getByRole('list', { name: 'Verification steps' });
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Fill in a signed sample' }).click();
+    await page.getByRole('button', { name: 'Verify', exact: true }).click();
+    await expect(steps.getByText('Signature: Passed')).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.locator('#wv-payload').fill('{"changed":true}');
+  await expect(steps.getByRole('listitem')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Verify', exact: true }).click();
+  await expect(steps.getByText('Timestamp: Passed')).toBeVisible();
+  await expect(steps.getByText('Signature: Failed')).toBeVisible();
+});
+
+test('the billing simulator shows grace, default and pause on a 390 px screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/subscriptions/billing-cycles');
+  const timeline = page.getByRole('list', { name: 'Billing timeline' });
+  await expect(timeline.getByText('Paid', { exact: true })).toHaveCount(6);
+  await expect(async () => {
+    await page.locator('#bs-lateDays').fill('');
+    await page.locator('#bs-lateDays').fill('2');
+    await expect(timeline.getByText('Grace period', { exact: true })).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.locator('#bs-lateDays').fill('3');
+  await expect(timeline.getByText('Defaulted', { exact: true })).toBeVisible();
+  await page.locator('#bs-lateDays').fill('0');
+  await page.locator('#bs-pause').fill('2027-01-10');
+  await page.locator('#bs-resume').fill('2027-02-20');
+  await expect(timeline.getByRole('listitem').filter({ hasText: 'Resumed' })).toContainText('2027-02-20');
+  await expect(timeline.getByText('2027-03-22')).toBeVisible();
+  await page.locator('#bs-resume').fill('2027-01-05');
+  await expect(page.getByText('Must be after the pause date.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('the Merkle tool builds and downloads proofs, and reports bad rows', async ({ page }) => {
+  await page.goto('/payroll/merkle-payroll');
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Build proofs' }).click();
+    // The root that examples/merkle-payroll prints for the same list.
+    await expect(page.getByText('bfeff598ae147c37249b858bcc2854c739e67cc2029217eb5a86b8546da8ac04')).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download proofs (JSON)' }).click();
+  expect((await download).suggestedFilename()).toBe('merkle-payroll.json');
+  await page.locator('#mp-csv').fill('recipient,amount_raw\nnope,1');
+  await page.getByRole('button', { name: 'Build proofs' }).click();
+  await expect(page.getByText('Line 2: "nope" is not a Stellar address')).toBeVisible();
+});
+
 /** Answers the messages that the Freighter extension would. */
 async function mockFreighter(page: Page, networkPassphrase: string) {
   await page.addInitScript((passphrase) => {

@@ -19,12 +19,17 @@ Notable changes to the documentation site, newest first, grouped by week. Add an
 - Project status in the README, with live coverage numbers.
 - Interactive tools: [error decoder](https://orbit-docs-eta.vercel.app/contracts/errors), [event decoder](https://orbit-docs-eta.vercel.app/contracts/events), [`create_vault` on testnet and vault cost estimate](https://orbit-docs-eta.vercel.app/contracts/create-vault), [idempotency simulator](https://orbit-docs-eta.vercel.app/api-reference/idempotency) and [payment link builder](https://orbit-docs-eta.vercel.app/api-reference/payment-links).
 - [Runnable examples](https://orbit-docs-eta.vercel.app/examples): an Express webhook receiver, a payroll CSV payout and a Python API client.
+- More tools: [webhook signature verifier](https://orbit-docs-eta.vercel.app/api-reference/webhooks), [billing schedule simulator](https://orbit-docs-eta.vercel.app/subscriptions/billing-cycles) and [Merkle proof generator](https://orbit-docs-eta.vercel.app/payroll/merkle-payroll).
+- More runnable examples: create a vault with Node.js, a Next.js subscription checkout and Merkle payroll proofs.
 - The date of the last testnet run next to each tested sample.
 - Contract error codes `321` to `326`.
 - OpenAPI linting, spell check, Lighthouse budgets and an 80% test coverage floor in CI.
 
 ### Fixed
 
+- The [subscription page](https://orbit-docs-eta.vercel.app/api-reference/create-subscription) described a request that the backend now refuses. It covers the wallet challenge, `vault_tx_hash` and every error.
+- The webhook page showed the wrong signature format.
+- The roadmap listed shipped features as planned, and features missing from the testnet deployment as shipped.
 - The `batch_disburse` TypeScript sample failed on testnet because its struct keys were not in alphabetical order.
 - The quickstart, introduction and payroll commands used an approval expiry ledger that has already passed.
 - The refund and cancel examples used `--expiration_ledger`, which the token contract does not accept. It is `--live_until_ledger`.

@@ -4,7 +4,7 @@ description: "Event delivery for subscription and payout activity. This page is 
 ---
 
 <Warning>
-  Webhook delivery now exists in the Merchant API, but this page still describes the original design and has not been checked against the shipped code yet. Do not build against the event names or signature details below until this page is updated.
+  Webhook delivery now exists in the Merchant API, but the event list below still describes the original design. Do not build against those event names until this page is updated. The signature section matches the shipped code.
 </Warning>
 
 ## Planned events
@@ -18,17 +18,37 @@ description: "Event delivery for subscription and payout activity. This page is 
 
 ## Signature verification
 
-Each delivery will carry an `X-Orbit-Signature` header: the hex HMAC-SHA256 of the raw body, keyed with your webhook secret.
+Each delivery carries an `X-Orbit-Signature` header:
+
+```text
+t=<unix seconds>,n=<uuid>,v1=<hex HMAC-SHA256>
+```
+
+The HMAC is keyed with your endpoint's signing secret and covers `<t>.<n>.<raw body>`. To check a delivery:
+
+1. Read `t`, `n` and `v1` from the header.
+2. Refuse it if `t` is more than 300 seconds from your clock, so an old delivery cannot be replayed.
+3. Compute the HMAC over the raw bytes you received, and compare it with `v1` in constant time. Parsing the JSON first changes the bytes and breaks the signature.
 
 ```ts
-import crypto from "crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 export function verify(rawBody: Buffer, header: string, secret: string) {
-  const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
-  const a = Buffer.from(header, "hex");
-  const b = Buffer.from(expected, "hex");
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  const match = header.match(/^t=(\d+),n=([0-9a-f-]{36}),v1=([0-9a-f]{64})$/i);
+  if (!match) return false;
+  const [, timestamp, nonce, signature] = match;
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const expected = createHmac("sha256", secret).update(`${timestamp}.${nonce}.`).update(rawBody).digest();
+  return timingSafeEqual(Buffer.from(signature, "hex"), expected);
 }
 ```
+
+For a complete receiver that also handles retries, see the [Express example](/examples).
+
+### Check a signature
+
+Paste a delivery to see which step fails.
+
+<WebhookVerifier />
 
 Treat a confirmed ledger transaction, reported by webhook or found by polling, as the only source of truth for fulfilment.
