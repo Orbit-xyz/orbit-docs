@@ -687,17 +687,15 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/DatabaseUnavailable'
-  /subscriptions:
+  /subscriptions/challenge:
     post:
       tags: [Subscriptions]
-      summary: Record a subscription
+      summary: Request a wallet challenge
       security: []
       description: >
-        Records a subscription after the subscriber has completed `approve` and
-        `create_vault` on-chain. Sets `next_billing_date` to now so the first
-        cycle can be pulled right away. A wallet can subscribe to a plan only once.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        Returns a transaction for the customer's wallet to sign, which proves
+        that they control it. Its sequence number is 0, so it can never be
+        submitted. The challenge lasts 15 minutes and works once.
       requestBody:
         required: true
         content:
@@ -715,7 +713,90 @@ paths:
                 customer_wallet_address:
                   type: string
                   pattern: '^G[A-Z2-7]{55}$'
+                recovery:
+                  type: boolean
+                  description: Renew the approval of an existing `past_due` subscription.
+      responses:
+        '201':
+          description: Challenge to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  challenge_id:
+                    type: string
+                    format: uuid
+                  transaction:
+                    type: string
+                    description: Unsigned transaction XDR
+                  network_passphrase:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: >
+            The wallet already has an open subscription to this plan or
+            merchant, or the plan is closed to new signups
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /subscriptions:
+    post:
+      tags: [Subscriptions]
+      summary: Record a subscription
+      security: []
+      description: >
+        Records a subscription after the subscriber has completed `approve` and
+        `create_vault` on-chain. Sets `next_billing_date` to now so the first
+        cycle can be pulled right away. The vault is checked on the ledger before
+        the subscription becomes active.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              plan_id: 7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20
+              customer_wallet_address: GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5
+              vault_tx_hash: e87f0781fad32ec01e7ecf7fffbc623098c0651772eb60129edeaf2b3e711efe
+              wallet_proof:
+                challenge_id: 0d5c7f3e-2b1a-4c6d-8e9f-1a2b3c4d5e6f
+                signed_transaction: AAAAAgAAAAD...
+            schema:
+              type: object
+              required: [plan_id, customer_wallet_address, wallet_proof]
+              properties:
+                plan_id:
+                  type: string
+                  format: uuid
+                customer_wallet_address:
+                  type: string
+                  pattern: '^G[A-Z2-7]{55}$'
                   description: Subscriber's Stellar account (G...). Must be a valid Ed25519 public key.
+                wallet_proof:
+                  type: object
+                  description: The challenge from `POST /subscriptions/challenge`, signed by the customer's wallet.
+                  required: [challenge_id, signed_transaction]
+                  properties:
+                    challenge_id:
+                      type: string
+                      format: uuid
+                    signed_transaction:
+                      type: string
+                vault_tx_hash:
+                  type: string
+                  pattern: '^[a-fA-F0-9]{64}$'
+                  description: Hash of the confirmed `create_vault` transaction.
                 coupon_code:
                   type: string
                   description: Optional promo code validated at checkout.
@@ -738,23 +819,59 @@ paths:
                     example: Subscription created
                   subscription:
                     $ref: '#/components/schemas/Subscription'
+        '202':
+          description: Subscription saved as `pending_vault` until the vault is confirmed on the ledger
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  subscription:
+                    $ref: '#/components/schemas/Subscription'
+                  verification:
+                    type: object
+                    properties:
+                      state:
+                        type: string
+                      reason:
+                        type: string
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          description: The wallet proof is missing, expired, already used or not signed by this wallet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+              example:
+                error: A valid wallet signature is required to subscribe
+                code: wallet_proof_required
         '404':
           $ref: '#/components/responses/PlanNotFound'
         '409':
           description: >
-            This wallet is already subscribed to this plan, the coupon's
-            redemption limit is reached, or a request with the same
+            The wallet already has an open subscription to this plan or
+            merchant, the vault transaction is already used, the plan is closed,
+            the coupon's redemption limit is reached, or a request with the same
             `Idempotency-Key` is still running (sent with `Retry-After: 1`)
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                error: This wallet is already subscribed to this plan
+                $ref: '#/components/schemas/CodedError'
         '422':
-          $ref: '#/components/responses/IdempotencyKeyReused'
+          description: >
+            The vault transaction or terms do not match the plan, the coupon is
+            not valid for it, or the `Idempotency-Key` was used with a different
+            request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+              example:
+                error: The vault terms do not match the plan
+                code: vault_terms_mismatch
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -2502,7 +2619,7 @@ components:
           type: string
         status:
           type: string
-          enum: [active, cancelled, past_due]
+          enum: [pending_vault, pending_promo, active, past_due, cancelled]
         next_billing_date:
           type: string
           format: date-time

@@ -3,31 +3,42 @@ title: "Roadmap"
 description: "What's shipped and what's next."
 ---
 
-## Shipped
+## Live on testnet
 
-- Allowance vaults with ledger-time cadence (`create_vault`, `pull_funds`)
-- Atomic batch payroll (`batch_disburse`)
-- Read-only vault lookup (`get_vault`)
-- Input validation on `create_vault` and `batch_disburse`
-- Contract events (`vault_created`, `funds_pulled`, `batch_disbursed`, `vault_cancelled`)
-- Vault cancellation by the subscriber (`cancel_vault`)
-- TTL extension on vault entries
-- Testnet deployment
-- Merchant API (plans, subscriptions, trigger pull)
-- Merchant dashboard, hosted checkout and `<OrbitCheckout />` preview
-- Freighter integration
+The public testnet contract has three functions:
+
+- [`create_vault`](/contracts/create-vault): record billing terms
+- [`pull_funds`](/contracts/pull-funds): collect a payment once per interval
+- [`batch_disburse`](/contracts/batch-disburse): pay a whole payroll in one transaction
+
+## Built, not yet deployed
+
+These are in the contract source on `main`, and marked **preview** in these docs:
+
+- Reading, pausing and [cancelling](/contracts/cancel-vault) vaults
+- [Free trials and grace periods](/subscriptions/free-trials-and-grace-periods), and [metered billing](/subscriptions/metered-billing)
+- [Contract events](/contracts/events), typed error codes and TTL extension
+- Payment streams, bounties, Merkle payroll and more. [Contract coverage](/contracts/coverage) lists every function
+
+The current build is larger than testnet's contract size limit, so it has to shrink before it can be deployed.
+
+## Merchant API and checkout
+
+Available when you run the Orbit backend:
+
+- Plans, subscriptions, [coupons](/api-reference/coupons) and [payment links](/api-reference/payment-links)
+- [API keys](/api-reference/api-keys), [idempotency keys](/api-reference/idempotency) and signed [webhooks](/api-reference/webhooks)
+- Pulls that the merchant [signs in their own wallet](/api-reference/trigger-pull), so secret keys never reach the API
+- A [customer portal](/subscriptions/customer-portal), and a [checkout widget](/checkout/widget) that signs real transactions
 
 ## Next
 
 <Steps>
-  <Step title="Contract hardening">
-    Typed `contracterror` codes and a testnet redeploy so `get_vault`, `cancel_vault`, events and TTL extension are live on the public contract.
+  <Step title="Redeploy to testnet">
+    Bring the contract under the size limit, so the preview functions become callable.
   </Step>
-  <Step title="Real signing everywhere">
-    Hosted checkout, widget and dashboard submit real transactions through Freighter. The keeper signs with a KMS-held key instead of a secret in the request body.
-  </Step>
-  <Step title="Developer platform">
-    API keys, webhooks with HMAC signatures, and an npm-published widget and SDK.
+  <Step title="Packages on npm">
+    Publish the checkout widget and the [contract SDK](/contracts/sdk). Today both are used from source.
   </Step>
   <Step title="Mainnet">
     External security audit, then a mainnet deployment settling in USDC.

@@ -1,13 +1,42 @@
 ---
 title: "Record a subscription"
-description: "POST /subscriptions records a subscriber after the onchain handshake."
+description: "Prove the customer's wallet, then record their subscription after the onchain handshake."
 ---
 
+Recording a subscription takes two calls. The first gets a challenge for the customer's wallet to sign. The second sends the signed challenge and the hash of the vault transaction. Neither needs an API key.
+
+1. Request a challenge and have the wallet sign it.
+2. Have the customer sign `approve` and `create_vault`, and wait for both to confirm.
+3. Record the subscription.
+
+The [Next.js example](/examples) runs the whole flow.
+
+## Request a challenge
+
+<Endpoint method="POST" path="/subscriptions/challenge" />
+
+Send `plan_id` and `customer_wallet_address`. Do this before the customer signs anything onchain: the API refuses here if the wallet already has an open subscription to the plan, or to another plan from the same merchant.
+
+```bash
+curl -X POST http://localhost:3001/subscriptions/challenge \
+  -H "Content-Type: application/json" \
+  -d '{ "plan_id": "7c1e2d4a-...", "customer_wallet_address": "GDQP...4N2" }'
+```
+
+```json
+{
+  "challenge_id": "0d5c7f3e-...",
+  "transaction": "AAAAAgAAAAD...",
+  "network_passphrase": "Test SDF Network ; September 2015",
+  "expires_at": "2026-12-25T10:15:00Z"
+}
+```
+
+`transaction` is a Stellar transaction with sequence number `0`, so it can never be submitted. Check that before asking the wallet to sign it. A challenge lasts 15 minutes and works once.
+
+## Record the subscription
+
 <Endpoint method="POST" path="/subscriptions" />
-
-Call this after the subscriber's `approve` and `create_vault` transactions are confirmed. It sets `next_billing_date` to now, so the first cycle can be pulled right away. A wallet can subscribe to a given plan only once.
-
-## Body
 
 <ParamField body="plan_id" type="uuid" required>
   Plan being subscribed to. Must be a valid UUID.
@@ -17,15 +46,42 @@ Call this after the subscriber's `approve` and `create_vault` transactions are c
   Subscriber's Stellar account (`G...`). Must be a valid Ed25519 public key.
 </ParamField>
 
-## Request
+<ParamField body="wallet_proof" type="object" required>
+  `{ challenge_id, signed_transaction }`: the challenge's ID, and its transaction signed by the customer's wallet.
+</ParamField>
+
+<ParamField body="vault_tx_hash" type="string">
+  Hash of the confirmed `create_vault` transaction, 64 hex characters. Always send it: the API uses it to check that this customer created this vault. Each hash works for one subscription.
+</ParamField>
+
+<ParamField body="coupon_code" type="string">
+  Optional [coupon](/api-reference/coupons), 3 to 32 characters.
+</ParamField>
+
+<ParamField body="metadata" type="object">
+  Optional key-value data stored with the subscription.
+</ParamField>
 
 ```bash
 curl -X POST http://localhost:3001/subscriptions \
   -H "Content-Type: application/json" \
-  -d '{ "plan_id": "7c1e2d4a-...", "customer_wallet_address": "GDQP...4N2" }'
+  -H "Idempotency-Key: 4f1c..." \
+  -d '{
+    "plan_id": "7c1e2d4a-...",
+    "customer_wallet_address": "GDQP...4N2",
+    "vault_tx_hash": "e87f0781...",
+    "wallet_proof": { "challenge_id": "0d5c7f3e-...", "signed_transaction": "AAAAAgAAAAD..." }
+  }'
 ```
 
-## Response `201`
+## Response
+
+The API compares the vault on the ledger with the plan's amount, interval and token.
+
+| Status | `subscription.status` | Meaning |
+|---|---|---|
+| `201` | `active`, or `pending_promo` with a coupon | The vault matches. `subscription.created` is sent to your webhooks |
+| `202` | `pending_vault` | The vault could not be confirmed yet. The API keeps checking, and cancels the subscription if it cannot confirm it within 24 hours by default |
 
 ```json
 {
@@ -40,11 +96,27 @@ curl -X POST http://localhost:3001/subscriptions \
 }
 ```
 
+A `202` also has `verification`, with the `state` and `reason`. `next_billing_date` is the time of the request, so the first cycle can be pulled right away.
+
+<Note>
+  The API reads the vault with `get_vault`, which the testnet deployment `CAZBZBUW...CDYQNG` does not have yet. Subscriptions against that deployment stay `pending_vault`.
+</Note>
+
 ## Errors
 
-| Status | When |
-|---|---|
-| `400` | `plan_id` is not a valid UUID, or `customer_wallet_address` is not a valid Stellar public key |
-| `404` | No plan has this `plan_id` |
-| `409` | This wallet is already subscribed to this plan |
-| `500` | Database error |
+| Status | `code` | When |
+|---|---|---|
+| `400` | none | A field is missing or malformed |
+| `401` | `wallet_proof_required` | `wallet_proof` is missing, expired, already used, or signed by another wallet. Request a new challenge |
+| `404` | none | No plan has this `plan_id` |
+| `409` | `already_subscribed` | This wallet has an open subscription to this plan. The body has a `portal_url` |
+| `409` | `merchant_vault_already_exists` | This wallet has an open subscription to another plan from this merchant. The body has a `portal_url` |
+| `409` | `vault_transaction_used` | Another subscription already uses this `vault_tx_hash` |
+| `409` | none | The plan is closed to new customers, or the coupon's limit is reached |
+| `422` | `invalid_vault_tx_hash`, `vault_transaction_failed` or `wrong_vault_transaction` | The transaction failed, or did not create a vault for this customer and merchant |
+| `422` | `vault_terms_mismatch` | The vault's terms differ from the plan. `mismatches` lists them |
+| `422` | none | The coupon is not valid for this plan, or the `Idempotency-Key` was used with a different request |
+| `500` | none | Database error |
+| `503` | none | The primary database is unavailable |
+
+A cancelled subscription does not block a new one.
