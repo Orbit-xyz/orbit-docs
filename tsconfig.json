@@ -31,5 +31,5 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "examples/express-webhook-receiver", "examples/payroll-csv-disburse"]
+  "exclude": ["node_modules", "examples/express-webhook-receiver", "examples/payroll-csv-disburse", "examples/merkle-payroll", "examples/node-create-vault", "examples/nextjs-subscription-checkout"]
 }

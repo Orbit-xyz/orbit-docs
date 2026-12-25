@@ -28,9 +28,11 @@ jobs:
         run: npm ci
       - name: Run the contract page samples
         run: npm run test:testnet
-      - name: Run the payroll example
-        working-directory: examples/payroll-csv-disburse
-        run: npm ci && npm run test:testnet
+      - name: Run the examples
+        run: |
+          for example in payroll-csv-disburse node-create-vault nextjs-subscription-checkout; do
+            (cd "examples/$example" && npm ci && npm run test:testnet)
+          done
 
   quickstart:
     runs-on: ubuntu-latest
