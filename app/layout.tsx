@@ -6,6 +6,8 @@ import { siteUrl } from '@/lib/shared';
 
 const inter = Inter({
   subsets: ['latin'],
+  // Swapping the font in late re-wraps the text and moves the page.
+  display: 'optional',
 });
 
 export const metadata: Metadata = {

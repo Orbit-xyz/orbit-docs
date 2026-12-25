@@ -7,22 +7,24 @@ import { Step as FdStep, Steps } from 'fumadocs-ui/components/steps';
 import { Tab as FdTab, Tabs as FdTabs } from 'fumadocs-ui/components/tabs';
 import { Children, isValidElement, type ReactNode } from 'react';
 import { ApiCoverage } from '@/components/api-coverage';
-import { BillingScheduleSimulator } from '@/components/billing-schedule-simulator';
 import { ContractCoverage } from '@/components/contract-coverage';
-import { ContractErrorDecoder } from '@/components/contract-error-decoder';
-import { CreateVaultDemo } from '@/components/create-vault-demo';
-import { EventDecoder } from '@/components/event-decoder';
-import { IdempotencyDemo } from '@/components/idempotency-demo';
-import { MerkleProofGenerator } from '@/components/merkle-proof-generator';
 import { Mermaid } from '@/components/mermaid';
 import { OpenApiPlayground } from '@/components/openapi-playground';
-import { PaymentLinkBuilder } from '@/components/payment-link-builder';
+import {
+  BillingScheduleSimulator,
+  ContractErrorDecoder,
+  CreateVaultDemo,
+  EventDecoder,
+  IdempotencyDemo,
+  MerkleProofGenerator,
+  PaymentLinkBuilder,
+  UnitConverter,
+  VaultCostEstimator,
+  VaultInspector,
+  WebhookVerifier,
+  WidgetConfigurator,
+} from '@/components/lazy-tools';
 import { TestedOnTestnet } from '@/components/tested-on-testnet';
-import { UnitConverter } from '@/components/unit-converter';
-import { VaultCostEstimator } from '@/components/vault-cost-estimator';
-import { VaultInspector } from '@/components/vault-inspector';
-import { WebhookVerifier } from '@/components/webhook-verifier';
-import { WidgetConfigurator } from '@/components/widget-configurator';
 
 // Mintlify-style primitives mapped onto Fumadocs, so content stays portable.
 

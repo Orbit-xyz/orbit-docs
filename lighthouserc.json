@@ -12,7 +12,8 @@
         "http://localhost:3211/checkout/widget"
       ],
       "settings": {
-        "chromeFlags": "--headless=new --no-sandbox"
+        "chromeFlags": "--headless=new --no-sandbox",
+        "throttlingMethod": "devtools"
       }
     },
     "assert": {
@@ -59,7 +60,7 @@
             "resource-summary:script:size": [
               "error",
               {
-                "maxNumericValue": 563200
+                "maxNumericValue": 430080
               }
             ]
           }

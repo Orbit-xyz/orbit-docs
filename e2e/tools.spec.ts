@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 
 test('the error decoder explains codes and ambiguous codes', async ({ page }) => {
-  await page.goto('/contracts/errors');
+  await page.goto('/contracts/errors', { waitUntil: 'networkidle' });
   const input = page.locator('#ed-input');
   await expect(async () => {
     await input.fill('HostError: Error(Contract, #306)');
@@ -15,7 +15,7 @@ test('the error decoder explains codes and ambiguous codes', async ({ page }) =>
 });
 
 test('the event decoder shows a sample and rejects a bad hash', async ({ page }) => {
-  await page.goto('/contracts/events');
+  await page.goto('/contracts/events', { waitUntil: 'networkidle' });
   await expect(async () => {
     await page.getByRole('button', { name: 'Show a sample pull' }).click();
     await expect(page.getByText('Orbit contract', { exact: true })).toBeVisible({ timeout: 1_000 });
@@ -26,7 +26,7 @@ test('the event decoder shows a sample and rejects a bad hash', async ({ page })
 });
 
 test('the idempotency simulator replays, rejects and retries', async ({ page }) => {
-  await page.goto('/api-reference/idempotency');
+  await page.goto('/api-reference/idempotency', { waitUntil: 'networkidle' });
   const send = page.getByRole('button', { name: 'Send request' });
   await expect(async () => {
     await send.click();
@@ -41,7 +41,7 @@ test('the idempotency simulator replays, rejects and retries', async ({ page }) 
 });
 
 test('the payment link builder updates the request and flags bad fields', async ({ page }) => {
-  await page.goto('/api-reference/payment-links');
+  await page.goto('/api-reference/payment-links', { waitUntil: 'networkidle' });
   const request = page.locator('pre', { hasText: '-d ' }).filter({ hasText: 'collect_email' });
   await expect(async () => {
     await page.locator('#pl-title').fill('');
@@ -54,7 +54,7 @@ test('the payment link builder updates the request and flags bad fields', async 
 });
 
 test('the webhook verifier passes a signed sample and names the failing step', async ({ page }) => {
-  await page.goto('/api-reference/webhooks');
+  await page.goto('/api-reference/webhooks', { waitUntil: 'networkidle' });
   const steps = page.getByRole('list', { name: 'Verification steps' });
   await expect(async () => {
     await page.getByRole('button', { name: 'Fill in a signed sample' }).click();
@@ -70,7 +70,7 @@ test('the webhook verifier passes a signed sample and names the failing step', a
 
 test('the billing simulator shows grace, default and pause on a 390 px screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/subscriptions/billing-cycles');
+  await page.goto('/subscriptions/billing-cycles', { waitUntil: 'networkidle' });
   const timeline = page.getByRole('list', { name: 'Billing timeline' });
   await expect(timeline.getByText('Paid', { exact: true })).toHaveCount(6);
   await expect(async () => {
@@ -91,7 +91,7 @@ test('the billing simulator shows grace, default and pause on a 390 px screen', 
 });
 
 test('the Merkle tool builds and downloads proofs, and reports bad rows', async ({ page }) => {
-  await page.goto('/payroll/merkle-payroll');
+  await page.goto('/payroll/merkle-payroll', { waitUntil: 'networkidle' });
   await expect(async () => {
     await page.getByRole('button', { name: 'Build proofs' }).click();
     // The root that examples/merkle-payroll prints for the same list.
@@ -128,23 +128,21 @@ test.describe('create_vault demo', () => {
     }).toPass();
 
   test('explains how to get Freighter when it is missing', async ({ page }) => {
-    await page.goto('/contracts/create-vault');
+    await page.goto('/contracts/create-vault', { waitUntil: 'networkidle' });
     await connect(page);
     await expect(page.getByText(/Freighter was not found/)).toBeVisible();
   });
 
   test('refuses a wallet on another network', async ({ page }) => {
     await mockFreighter(page, 'Public Global Stellar Network ; September 2015');
-    await page.goto('/contracts/create-vault');
-    await page.waitForLoadState('networkidle');
+    await page.goto('/contracts/create-vault', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: 'Connect Freighter' }).click();
     await expect(page.getByText(/Switch it to Testnet/)).toBeVisible();
   });
 
   test('checks the form before asking for a signature', async ({ page }) => {
     await mockFreighter(page, 'Test SDF Network ; September 2015');
-    await page.goto('/contracts/create-vault');
-    await page.waitForLoadState('networkidle');
+    await page.goto('/contracts/create-vault', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: 'Connect Freighter' }).click();
     await page.getByRole('button', { name: 'Create vault' }).click();
     await expect(page.getByText(/Merchant must be a valid/)).toBeVisible();

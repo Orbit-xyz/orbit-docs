@@ -36,7 +36,7 @@ const returning = (xdr: string) => ({
 });
 
 async function inspect(page: Page, subscriber = SUBSCRIBER) {
-  await page.goto('/contracts/get-vault');
+  await page.goto('/contracts/get-vault', { waitUntil: 'networkidle' });
   await page.locator('#vi-user').fill(subscriber);
   await page.locator('#vi-merchant').fill(MERCHANT);
   await page.getByRole('button', { name: 'Inspect Vault on Testnet' }).click();
@@ -77,7 +77,7 @@ test.describe('vault inspector', () => {
 
 test('the theme switch changes the theme and remembers it', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto('/quickstart');
+  await page.goto('/quickstart', { waitUntil: 'networkidle' });
   const html = page.locator('html');
   await expect(html).toHaveClass(/light/);
   // A click before hydration does nothing, so try again until the theme changes.
@@ -93,7 +93,7 @@ test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test('the menu opens and navigates', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: 'Open Sidebar' }).click();
     const link = page.getByRole('link', { name: 'Quickstart', exact: true }).filter({ visible: true }).first();
     await link.click();

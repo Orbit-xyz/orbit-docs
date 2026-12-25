@@ -27,6 +27,8 @@ Notable changes to the documentation site, newest first, grouped by week. Add an
 
 ### Fixed
 
+- Every page downloaded the code of every interactive tool. Pages now load only the tools they show, which cuts about 150 KB of script.
+- Text no longer jumps on phones when the web font loads late.
 - The [subscription page](https://orbit-docs-eta.vercel.app/api-reference/create-subscription) described a request that the backend now refuses. It covers the wallet challenge, `vault_tx_hash` and every error.
 - The webhook page showed the wrong signature format.
 - The roadmap listed shipped features as planned, and features missing from the testnet deployment as shipped.
