@@ -24,9 +24,21 @@ Notable changes to the documentation site, newest first, grouped by week. Add an
 - The date of the last testnet run next to each tested sample.
 - Contract error codes `321` to `326`.
 - OpenAPI linting, spell check, Lighthouse budgets and an 80% test coverage floor in CI.
+- [Webhooks](https://orbit-docs-eta.vercel.app/api-reference/webhooks) rewritten from the shipped code: real event names, delivery and retry rules, dead letters, backfill and alert channels (#35).
+- [Dunning](https://orbit-docs-eta.vercel.app/subscriptions/dunning) page (#39).
+- [Payout splits](https://orbit-docs-eta.vercel.app/payroll/payout-splits) and [payroll streams](https://orbit-docs-eta.vercel.app/payroll/payroll-streams) pages (#40).
+- [Analytics and reports](https://orbit-docs-eta.vercel.app/api-reference/analytics) page, with the transaction export (#41).
+- [Multi-sig payroll](https://orbit-docs-eta.vercel.app/payroll/multisig-payroll) guide and the [payroll proposals](https://orbit-docs-eta.vercel.app/contracts/payroll-proposals) contract page (#46).
+- Merkle payroll [guide](https://orbit-docs-eta.vercel.app/payroll/merkle-payroll) with claims and reclaims, plus the [Merkle payroll](https://orbit-docs-eta.vercel.app/contracts/merkle-payroll) and [payroll escrow](https://orbit-docs-eta.vercel.app/contracts/payroll-escrow) contract pages (#47).
+- [Disputes and escrow](https://orbit-docs-eta.vercel.app/concepts/disputes-and-escrow) and the [pull escrow](https://orbit-docs-eta.vercel.app/contracts/pull-escrow) contract page (#48).
+- 32 API routes in the OpenAPI spec, and 14 contract events, which the event decoder now also names.
 
 ### Fixed
 
+- The trust model said Orbit has no admin and never holds funds. That is only true for the testnet deployment. The page now covers both versions.
+- Calling `create_vault` twice replaces the vault on testnet, but fails with `Vault already exists` on `main`. The docs described only the first.
+- The overview said a pause stops every function that moves funds. It stops five.
+- The diagram on the free trials page showed as code instead of a drawing.
 - Every page downloaded the code of every interactive tool. Pages now load only the tools they show, which cuts about 150 KB of script.
 - Text no longer jumps on phones when the web font loads late.
 - The [subscription page](https://orbit-docs-eta.vercel.app/api-reference/create-subscription) described a request that the backend now refuses. It covers the wallet challenge, `vault_tx_hash` and every error.

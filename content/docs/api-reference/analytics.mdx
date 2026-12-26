@@ -1,0 +1,164 @@
+---
+title: "Analytics and reports"
+description: "Revenue overview, cohort retention and a CSV export of every settled payment."
+---
+
+| Route | Signs in with | Gives you |
+|---|---|---|
+| [`GET /analytics/overview`](#revenue-overview) | Merchant wallet | Subscribers, MRR and settled volume |
+| [`GET /analytics/cohorts`](#cohort-retention) | API key | Retention by month |
+| [`GET /reports/transactions/export`](#export-transactions) | API key | CSV of payments and refunds |
+
+## Sign in for the overview
+
+The overview does not accept an API key. The merchant proves they own their wallet by signing a message, which costs nothing and approves no transaction.
+
+```mermaid
+sequenceDiagram
+  participant B as Dashboard (browser)
+  participant W as Merchant wallet
+  participant A as Orbit API
+  B->>A: POST /analytics/challenge
+  A-->>B: challenge_id, message
+  B->>W: sign the message
+  W-->>B: signature
+  B->>A: POST /analytics/session
+  A-->>B: token, valid for 15 minutes
+  B->>A: GET /analytics/overview with the token
+```
+
+<Endpoint method="POST" path="/analytics/challenge" />
+
+<ParamField body="wallet_address" type="string" required>
+  The merchant's registered wallet (`G...`).
+</ParamField>
+
+Returns `challenge_id` and `message`. A challenge works once, for 5 minutes.
+
+<Endpoint method="POST" path="/analytics/session" />
+
+<ParamField body="challenge_id" type="string" required>
+  From the challenge.
+</ParamField>
+
+<ParamField body="signature" type="string" required>
+  Base64 signature of `message`, in the SEP-53 format that Freighter's `signMessage` produces.
+</ParamField>
+
+Returns `{ "token": "...", "expires_in_seconds": 900 }`.
+
+Both calls need an `Origin` header equal to the server's `ORBIT_ANALYTICS_ALLOWED_ORIGIN` (default `http://localhost:3000`). Otherwise they return `403`. The server also needs `ORBIT_ANALYTICS_SESSION_SECRET`, at least 32 bytes long. Without it, all three routes return `503`.
+
+## Revenue overview
+
+<Endpoint method="GET" path="/analytics/overview" />
+
+Send the session token as `Authorization: Bearer <token>`.
+
+<ParamField query="range" type="string">
+  `7D`, `30D`, `90D` or `1Y`. Default `30D`.
+</ParamField>
+
+```json
+{
+  "range": "30D",
+  "period_start": "2026-11-07T10:00:00.000Z",
+  "period_end": "2026-12-07T10:00:00.000Z",
+  "active_subscribers": 42,
+  "new_subscribers": 8,
+  "previous_new_subscribers": 5,
+  "mrr_usdc_units": "12180000000",
+  "mrr_incomplete": false,
+  "settled_volume_usdc_units": "98600000000",
+  "period_settled_usdc_units": "11600000000",
+  "points": [{ "date": "2026-12-01", "amount_usdc_units": "290000000" }]
+}
+```
+
+- Amounts are raw units (7 decimals), as strings. `12180000000` is 1218 USDC.
+- **MRR** converts each active USDC plan to an average month: `amount * 2629800 / interval_seconds`. Plans priced in another currency are left out, and `mrr_incomplete` is then `true`.
+- `settled_volume_usdc_units` covers all time. `period_settled_usdc_units` covers the range.
+
+| Status | When |
+|---|---|
+| `400` | Unknown `range` |
+| `401` | The token is missing or expired, or the wallet no longer belongs to the merchant |
+| `503` | No database, no signing secret, or the analytics migrations were not applied |
+
+## Cohort retention
+
+<Endpoint method="GET" path="/analytics/cohorts" />
+
+Uses an API key with the `viewer` role or higher.
+
+<ParamField query="plan_id" type="string">
+  Only this plan.
+</ParamField>
+
+<ParamField query="from" type="string">
+  First sign-up date to include.
+</ParamField>
+
+<ParamField query="to" type="string">
+  End of the sign-up period. Not included.
+</ParamField>
+
+<ParamField query="months" type="integer">
+  Months to follow each group, from 1 to 24. Default 12.
+</ParamField>
+
+```json
+{
+  "cohorts": [
+    {
+      "cohort": "2026-10",
+      "acquired": 20,
+      "cells": [
+        { "month": 0, "retained": 20, "retention": 100, "churned_wallets": [] },
+        { "month": 1, "retained": 18, "retention": 90, "churned_wallets": ["GBXQ...A8S", "GDQP...4N2"] }
+      ]
+    }
+  ]
+}
+```
+
+A cohort is everyone who first subscribed in the same UTC month. A customer who leaves and comes back counts once. Each month is measured at its end. A subscriber who is `past_due` at that moment counts as **churned** for the month, even if [dunning](/subscriptions/dunning) collects the payment later. Months that have not ended are left out.
+
+## Export transactions
+
+<Endpoint method="GET" path="/reports/transactions/export" />
+
+Downloads `orbit-transactions.csv`, newest first. Uses an API key with the `viewer` role or higher.
+
+<ParamField query="start_date" type="string">
+  `YYYY-MM-DD`, in UTC.
+</ParamField>
+
+<ParamField query="end_date" type="string">
+  `YYYY-MM-DD`, in UTC. This day is included.
+</ParamField>
+
+<ParamField query="plan_id" type="string">
+  Only this plan.
+</ParamField>
+
+<ParamField query="status" type="string">
+  `settled` or `refunded`.
+</ParamField>
+
+```bash
+curl -o orbit-transactions.csv \
+  -H "Authorization: Bearer orb_test_..." \
+  "http://localhost:3001/reports/transactions/export?start_date=2026-11-01&end_date=2026-11-30"
+```
+
+```text
+transaction_id,subscription_id,plan_id,customer_wallet,amount_usdc_units,status,transaction_hash,settled_at
+```
+
+- A refund is its own row, with status `refunded` and a **negative** amount. Add up the column to get your net revenue.
+- `amount_usdc_units` is in raw units. Divide by `10000000` for USDC.
+- Text that a spreadsheet could run as a formula starts with `'`.
+- An unknown filter returns `400`, so a typing mistake cannot give you the wrong report. Without `DATABASE_URL` on the server, the route returns `503`.
+
+Checked against [`analytics.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/analytics.js), [`cohorts.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/cohorts.js), [`transaction-report.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/transaction-report.js) at `3905bcc`.

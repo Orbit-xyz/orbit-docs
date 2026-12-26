@@ -1,0 +1,164 @@
+---
+title: "Dunning"
+description: "What happens after a payment fails: reminders, retries, recovery links and cancellation."
+---
+
+When a due payment fails, the Merchant API marks the subscription `past_due` and works through a list of steps. Each step can send a reminder and try the payment again. If the last step fails, the subscription is cancelled.
+
+```mermaid
+stateDiagram-v2
+  active --> past_due: due payment fails
+  past_due --> past_due: step runs, payment still fails
+  past_due --> active: payment succeeds
+  past_due --> cancelled: final_attempt fails
+```
+
+## Default steps
+
+Days are counted from the failure.
+
+| Day | `step_type` | Retries the payment |
+|---|---|---|
+| 1 | `polite_reminder` | Yes |
+| 3 | `urgent_notice` | Yes |
+| 5 | `recovery_link` | Yes |
+| 7 | `final_attempt` | Yes, then cancels |
+
+The recovery link lets the customer pay from their own wallet. It works for 7 days.
+
+## Read your steps
+
+<Endpoint method="GET" path="/dunning/workflow" />
+
+Needs the `viewer` role. Each step also has its `email_subject` and `email_body`, left out here.
+
+```json
+{
+  "steps": [
+    { "day": 1, "retry_pull": true, "step_type": "polite_reminder" },
+    { "day": 3, "retry_pull": true, "step_type": "urgent_notice" },
+    { "day": 5, "retry_pull": true, "step_type": "recovery_link" },
+    { "day": 7, "retry_pull": true, "step_type": "final_attempt" }
+  ],
+  "is_default": true,
+  "updated_at": null,
+  "placeholders": ["merchant_name", "plan_name", "amount", "customer_wallet", "recovery_url", "day"]
+}
+```
+
+## Change your steps
+
+<Endpoint method="PUT" path="/dunning/workflow" />
+
+Needs the `admin` role. Replaces the whole list.
+
+<ParamField body="steps" type="object[]" required>
+  1 to 10 steps, in order. Each day must be later than the one before, and the last step must be `final_attempt` with `retry_pull: true`.
+</ParamField>
+
+<ParamField body="steps[].day" type="integer" required>
+  1 to 30.
+</ParamField>
+
+<ParamField body="steps[].step_type" type="string" required>
+  `polite_reminder`, `urgent_notice`, `recovery_link` or `final_attempt`.
+</ParamField>
+
+<ParamField body="steps[].retry_pull" type="boolean" required>
+  Whether to try the payment again in this step.
+</ParamField>
+
+<ParamField body="steps[].email_subject" type="string" required>
+  1 to 200 characters.
+</ParamField>
+
+<ParamField body="steps[].email_body" type="string" required>
+  1 to 5000 characters. Both texts accept the placeholders above, as `{{plan_name}}`. An unknown placeholder is refused.
+</ParamField>
+
+```bash
+curl -X PUT http://localhost:3001/dunning/workflow \
+  -H "Authorization: Bearer orb_test_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "steps": [
+    { "day": 2, "step_type": "polite_reminder", "retry_pull": true,
+      "email_subject": "Payment for {{plan_name}} failed", "email_body": "Pay here: {{recovery_url}}" },
+    { "day": 10, "step_type": "final_attempt", "retry_pull": true,
+      "email_subject": "{{plan_name}} was cancelled", "email_body": "We could not collect {{amount}}." }
+  ] }'
+```
+
+A list that breaks a rule returns `400`, with the first problem in `error` and all of them in `problems`.
+
+## Run the due steps now
+
+<Endpoint method="POST" path="/dunning/process" />
+
+Needs the `admin` role. Runs the steps that are due for your merchant. The server also does this every hour by itself.
+
+```json
+{
+  "processed": 1,
+  "results": [
+    { "subscription_id": "7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20", "action": "recovered" }
+  ]
+}
+```
+
+| `action` | Meaning |
+|---|---|
+| `recovered` | The payment went through. The subscription is `active` again |
+| `scheduled_next_retry` | The payment failed. The next step is planned |
+| `reminder_sent` | A step without a retry ran |
+| `deferred` | The payment could not be tried now. The step stays due |
+| `cancelled` | The last step failed |
+
+<Warning>
+  Retries need the recurring pull worker (`RECURRING_PULLS_ENABLED=true`, with a signer and a relayer). Without it, every step that retries is `deferred` with the reason `pull_worker_unavailable`, and the hourly run does not start.
+</Warning>
+
+## See how much you recover
+
+<Endpoint method="GET" path="/dunning/analytics" />
+
+Needs the `viewer` role. Volumes are raw token units, as strings.
+
+```json
+{
+  "funnel": {
+    "failed_invoices": 12,
+    "recovered_invoices": 9,
+    "exhausted_invoices": 2,
+    "failed_volume": "3480000000",
+    "recovered_volume": "2610000000",
+    "net_churn_prevented_count": 9,
+    "net_churn_prevented_volume": "2610000000",
+    "recovery_rate": 0.75
+  }
+}
+```
+
+`recovery_rate` is a fraction from 0 to 1.
+
+## Status fields
+
+| `status` | `dunning_status` | Meaning |
+|---|---|---|
+| `past_due` | `pending` | The payment failed. No step has run yet |
+| `past_due` | `in_progress` | At least one step has run |
+| `active` | `recovered` | Collected |
+| `cancelled` | `exhausted` | The last step failed |
+
+Cancelling here does **not** close the vault on-chain. The customer's money stays in their wallet, and the vault stays until they cancel it.
+
+## Dunning and the on-chain grace period
+
+These are two separate things. Dunning lives in the API. The [grace period](/subscriptions/free-trials-and-grace-periods) lives in the contract and only starts when the merchant calls `record_failed_pull`, which dunning never does.
+
+If you use both, keep the grace period **longer** than your last dunning day. Once a vault is defaulted, every payment fails with `Vault is defaulted`, and dunning cannot recover it. The customer then has to cancel the vault and create a new one.
+
+## Emails and events
+
+Emails are sent only if the server has `RESEND_API_KEY` and `NOTIFICATION_FROM_EMAIL`, the merchant has a `notification_email`, and the subscription's metadata has a `customer_email`. Otherwise, send your own from the [webhooks](/api-reference/webhooks#events): `subscription.past_due`, `dunning.reminder_sent`, `dunning.attempt_failed`, `dunning.recovered` and `subscription.cancelled`.
+
+Checked against [`dunning-workflow.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/dunning-workflow.js), [`dunning.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/dunning.js), [`recurring-pulls.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/recurring-pulls.js) at `3905bcc`.

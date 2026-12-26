@@ -21,7 +21,7 @@ Some errors add a machine-readable `code`, for example `rate_limit_exceeded` or 
 | `409` | A billing operation for the subscription is already running, an `Idempotency-Key` is still in progress, a fiat rate moved past the slippage tolerance, the wallet is already subscribed to the plan, or a coupon's redemption limit is reached | Billing and idempotency conflicts: yes, after a short wait. The others: no |
 | `422` | An `Idempotency-Key` was reused with a different request. See [Idempotency errors](#idempotency-errors) | No. Use a new key |
 | `429` | Rate limit exceeded. See [Rate limits](/api-reference/rate-limits) | Yes, after `Retry-After` seconds |
-| `500` | Server misconfiguration, database error, or Soroban simulation or submission failed. The message is passed through | Depends on the message |
+| `500` | Server misconfiguration, database error, or Soroban simulation or submission failed. Unexpected errors return `Internal server error` with a `requestId` to look up in the server log | Depends on the message |
 | `502` | The pull transaction failed on-chain (`/submit-pull`) | Depends on the cause. See [contract errors](/contracts/errors) |
 | `503` | The primary database is unavailable, or no exchange rate is available for a fiat plan | Yes, later |
 

@@ -1,20 +1,137 @@
 ---
 title: "Webhooks"
-description: "Event delivery for subscription and payout activity. This page is being updated to match the Merchant API."
+description: "Get a signed request when a subscription or payment changes, and see what happened to each delivery."
 ---
 
+Register an HTTPS endpoint and Orbit sends it a signed `POST` for each event. Every route here needs an API key whose role is `developer` or higher.
+
+```mermaid
+sequenceDiagram
+  participant O as Orbit API
+  participant Y as Your endpoint
+  O->>Y: POST event, attempt 1
+  Y-->>O: 500 or no answer in 6 s
+  Note over O: wait 15 to 30 s
+  O->>Y: same X-Orbit-Delivery, attempt 2
+  Y-->>O: 2xx
+  Note over O: success
+  Note over O,Y: After 5 failed attempts it becomes a dead letter
+```
+
+## Register an endpoint
+
+<Endpoint method="POST" path="/webhooks" />
+
+<ParamField body="url" type="string" required>
+  Where to send events. In production it must be HTTPS, and it may not point to a private or reserved address. Redirects are not followed.
+</ParamField>
+
+<ParamField body="events" type="string[]">
+  [Event names](#events) to receive. Default `["*"]`, which means all.
+</ParamField>
+
+<ParamField body="signing_secret" type="string">
+  At least 16 characters. If you leave it out, Orbit creates one that starts with `whsec_`.
+</ParamField>
+
+```bash
+curl -X POST http://localhost:3001/webhooks \
+  -H "Authorization: Bearer orb_test_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "https://example.com/webhooks/orbit", "events": ["payment.settled", "subscription.cancelled"] }'
+```
+
+### Response `201`
+
+```json
+{
+  "message": "Webhook created successfully",
+  "webhook": {
+    "id": "0b8f6c1e-7d52-4a3b-9c10-2f4e6a8b0c1d",
+    "merchant_id": "b1f7c2d4-8e3a-4f6b-9a1c-5d7e9f0a2b4c",
+    "url": "https://example.com/webhooks/orbit",
+    "signing_secret": "whsec_4f1c...",
+    "events": ["payment.settled", "subscription.cancelled"],
+    "active": true,
+    "created_at": "2026-12-07T10:00:00Z",
+    "previous_signing_secret": null,
+    "secret_rotated_at": null
+  }
+}
+```
+
 <Warning>
-  Webhook delivery now exists in the Merchant API, but the event list below still describes the original design. Do not build against those event names until this page is updated. The signature section matches the shipped code.
+  Creating, listing and updating endpoints all return `signing_secret`. Treat these responses as secrets, and do not log them.
 </Warning>
 
-## Planned events
+## Manage endpoints
 
-| Event | Fires when |
+<Endpoint method="GET" path="/webhooks" />
+
+Returns `{ "webhooks": [...] }`, newest first.
+
+<Endpoint method="PUT" path="/webhooks/{id}" />
+
+Send any of `url`, `events`, `active` and `signing_secret`. Set `active` to `false` to stop deliveries without losing the history.
+
+<Endpoint method="DELETE" path="/webhooks/{id}" />
+
+Also deletes the endpoint's delivery log and dead letters.
+
+## Events
+
+The body is one JSON object. `event` holds the name and the other fields sit next to it.
+
+| Event | Sent when | Main fields |
+|---|---|---|
+| `subscription.created` | A subscription is created | `subscription_id`, `customer_wallet_address`, `plan_id`, `status`, `vault_tx_hash`, `next_billing_date` |
+| `subscription.past_due` | A due payment failed and [dunning](/subscriptions/dunning) starts | `subscription_id`, `amount`, `retry_count`, `next_retry_at`, `recovery_url` |
+| `subscription.cancelled` | The merchant cancelled, or dunning ran out of steps | `subscription_id`, `reason` |
+| `subscription.terms_mismatch` | The on-chain vault does not match the plan | `expected`, `actual`, `mismatches` |
+| `subscription.low_balance_warning` | A renewal is near and the wallet cannot cover it | `required_amount`, `balance`, `next_billing_date`, `topup_url` |
+| `subscription.allowance_expiring` | A renewal is near and the allowance will not cover it | `required_amount`, `allowance`, `next_billing_date`, `reapprove_url` |
+| `subscription.price_change_authorized` | The subscriber agreed to a new price | `plan_id`, `schedule_id` |
+| `payment.settled` | A pull is confirmed on-chain | `subscription_id`, `customer_wallet_address`, `amount`, `txHash`, `settled_at` |
+| `payment.refunded` | A refund is confirmed on-chain | `refund_id`, `subscription_id`, `refund_amount_units`, `reason`, `transaction_hash`, `confirmed_at` |
+| `payout.split.settled` | The [payout splits](/payroll/payout-splits) of a payment are paid | `primary_tx_hash`, `amount_usdc_units`, `merchant_retained_usdc_units`, `distributions` |
+| `dunning.reminder_sent` | A reminder step ran | `subscription_id` |
+| `dunning.attempt_failed` | A retry failed | `subscription_id`, `final` |
+| `dunning.recovered` | A past-due payment was collected | `subscription_id` |
+| `plan.price_change_upcoming`, `plan.price_changed`, `plan.price_change_expired` | A scheduled price change moves forward | `plan_id`, `schedule_id` |
+
+`payment.settled` spells its hash `txHash`. The other events use `transaction_hash`.
+
+```json
+{
+  "event": "payment.settled",
+  "subscription_id": "7c1e2d4a-0f6b-4a8e-9d51-3b2c9a1f6e20",
+  "customer_wallet_address": "GBXQ...A8S",
+  "amount": "290000000",
+  "txHash": "9f2c...",
+  "settled_at": "2026-12-07T10:00:00.000Z"
+}
+```
+
+There is no event for payroll. For a failed payment, listen for `subscription.past_due` and `dunning.attempt_failed`.
+
+## Delivery
+
+| Header | Content |
 |---|---|
-| `subscription.created` | A `create_vault` transaction for one of your plans is confirmed |
-| `pull.settled` | A `pull_funds` transaction is confirmed |
-| `pull.failed` | A scheduled pull fails simulation (allowance, balance or timing) |
-| `payroll.disbursed` | A `batch_disburse` transaction is confirmed |
+| `X-Orbit-Signature` | See [Signature verification](#signature-verification) |
+| `X-Orbit-Event` | Event name |
+| `X-Orbit-Delivery` | Delivery id. The same for every retry of a delivery |
+| `X-Orbit-Attempt` | Attempt number, from `1` |
+| `X-Orbit-Timestamp`, `X-Orbit-Nonce` | The `t` and `n` of the signature |
+
+- **Success** is any `2xx` within 6 seconds. Answer first and do slow work afterwards.
+- **Retries:** up to 5 attempts. The waits are 15 to 30 s, 30 to 60 s, 1 to 2 min and 2 to 4 min. Then the delivery becomes a dead letter.
+- **Duplicates happen.** Save `X-Orbit-Delivery` and skip ids you have seen. A backfill uses new ids, so also make your handler safe to run twice for the same `txHash` or `subscription_id`.
+- **Order is not guaranteed.**
+
+<Warning>
+  Retries are timers in the server's memory. If the API restarts, the waiting retries are lost and the delivery stays at `retrying`. After a restart, look for old `retrying` deliveries and [resend](#deliveries) them.
+</Warning>
 
 ## Signature verification
 
@@ -51,4 +168,136 @@ Paste a delivery to see which step fails.
 
 <WebhookVerifier />
 
+## Rotate the secret
+
+<Endpoint method="POST" path="/webhooks/{id}/rotate-secret" />
+
+No body. Returns the new `signing_secret`. New deliveries use it at once, but retries that were already waiting are still signed with the old one. Accept both secrets for about 10 minutes.
+
+## Send a test event
+
+<Endpoint method="POST" path="/webhooks/test" />
+
+<ParamField body="event_type" type="string">
+  Default `payment.settled`.
+</ParamField>
+
+<ParamField body="webhook_id" type="string">
+  Send to this endpoint only.
+</ParamField>
+
+<ParamField body="payload" type="object">
+  Your own fields, up to 64 KiB.
+</ParamField>
+
+This is a real signed request with `"test": true` in the body. It is tried once. Look at `deliveries` in the response to see how your endpoint answered. A failed test is saved as a dead letter.
+
+## Deliveries
+
+<Endpoint method="GET" path="/webhooks/deliveries" />
+
+Query: `webhook_id`, `limit` (default 50) and `offset`. Each row has the request, the response, `latency_ms` and a `status`:
+
+| `status` | Meaning |
+|---|---|
+| `success` | Your endpoint answered `2xx` |
+| `retrying` | Waiting for `next_retry_at` |
+| `dead_lettered` | All attempts failed |
+| `failed` | A single attempt, such as a resend, failed |
+
+<Endpoint method="POST" path="/webhooks/deliveries/{id}/resend" />
+
+Sends it once more, with `X-Orbit-Resend: true`. The response is `200` even if your endpoint fails, so check `delivery.status`.
+
+## Dead letters
+
+<Endpoint method="GET" path="/webhooks/dead-letters" />
+
+Takes the same query as deliveries. Each row keeps the payload and the last response.
+
+<Endpoint method="POST" path="/webhooks/dead-letters/{id}/replay" />
+
+Sends it once, with `X-Orbit-Replay: true`. The response is `200` even if your endpoint fails, so check `dead_letter.replay_status`.
+
+<Warning>
+  Do not rely on dead letters being retried for you. A background worker for this exists, but it uses columns that the repository's migrations do not create. It cannot record its results, so it may send the same dead letters again every minute. If you host the API, set `WEBHOOK_DLQ_RETRY_ENABLED=false` and replay them yourself.
+</Warning>
+
+## When an endpoint keeps failing
+
+Orbit watches the last 50 attempts for each URL. After at least 10 attempts, 50% failures marks the endpoint `DEGRADED`, and more than 90% marks it `PAUSED`. A paused endpoint gets nothing until you verify it:
+
+<Endpoint method="POST" path="/webhooks/{id}/verify" />
+
+Sends `{ "type": "webhook.verify", "sent_at": "..." }`. Note `type`, not `event`. If you answer `2xx`, the endpoint is active again and its dead letters are replayed. If not, you get a `502`.
+
+<Warning>
+  Events that happen while an endpoint is paused are lost at the moment. The API tries to save them as dead letters, but the database refuses the row. After you verify the endpoint, compare your records with [the transaction export](/api-reference/analytics#export-transactions).
+</Warning>
+
+## Backfill
+
+<Endpoint method="POST" path="/webhooks/{id}/backfill" />
+
+<ParamField body="event_types" type="string | string[]">
+  Only these events.
+</ParamField>
+
+<ParamField body="start_date" type="string">
+  Start of the period.
+</ParamField>
+
+<ParamField body="end_date" type="string">
+  End of the period.
+</ParamField>
+
+Sends past events to one endpoint, 10 per second, and answers when all are sent. It reads the delivery log of **all** your endpoints, so with two endpoints each event can arrive twice. An event that was never logged cannot be backfilled. The payload gains `metadata.replayed` and `metadata.original_timestamp`.
+
+## Alert channels
+
+Get a message when an endpoint is down.
+
+<Endpoint method="POST" path="/webhook-alert-channels" />
+
+| `type` | `config` | The server also needs |
+|---|---|---|
+| `slack` | `webhook_url` starting with `https://hooks.slack.com/` | |
+| `discord` | `webhook_url` from `discord.com/api/webhooks/` | |
+| `pagerduty` | `routing_key`, at least 16 characters | |
+| `email` | `email` | `ALERT_EMAIL_RELAY_URL` |
+| `telegram` | `chat_id` | `TELEGRAM_BOT_TOKEN` |
+
+```bash
+curl -X POST http://localhost:3001/webhook-alert-channels \
+  -H "Authorization: Bearer orb_test_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "type": "email", "config": { "email": "oncall@example.com" } }'
+```
+
+<Endpoint method="GET" path="/webhook-alert-channels" />
+
+Returns `{ "channels": [...] }`.
+
+<Endpoint method="DELETE" path="/webhook-alert-channels/{id}" />
+
+Returns `204`, even when the id does not exist.
+
+You are alerted after 5 failures in a row (no connection, or a `5xx`), for every dead letter, when an endpoint is paused, and about TLS certificate problems. You get at most one alert every 15 minutes, so the "resolved" message can be missing.
+
+## Errors
+
+| Status | When |
+|---|---|
+| `400` | Invalid body, or `Webhook URL is not allowed: ...` |
+| `401` | See [authentication errors](/api-reference/authentication#authentication-errors) |
+| `403` | The key's role is too low, or a scoped key is not allowed on the route |
+| `404` | The endpoint, delivery or dead letter does not exist, or belongs to another merchant |
+| `409` | Replay: the dead letter's endpoint was deleted |
+| `413` | Test: the payload is larger than 64 KiB |
+| `502` | Verify: your endpoint did not answer `2xx` |
+
+A scoped API key needs `webhooks:admin`. The dead-letter and alert-channel routes accept no scoped key at all. Use an unscoped key for them.
+
 Treat a confirmed ledger transaction, reported by webhook or found by polling, as the only source of truth for fulfilment.
+
+Checked against [`index.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/index.js), [`webhooks.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/webhooks.js), [`webhook-circuit-breaker.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/webhook-circuit-breaker.js), [`webhook-dlq-retry.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/webhook-dlq-retry.js), [`webhook-alerts.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/webhook-alerts.js) at `3905bcc`.

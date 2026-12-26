@@ -26,6 +26,14 @@ tags:
   - name: Operations
     description: Health probes and Prometheus metrics for self-hosted deployments.
   - name: Coupons
+  - name: Webhooks
+    description: Endpoints, deliveries, dead letters and outage alerts.
+  - name: Dunning
+    description: Reminders and retries after a failed payment.
+  - name: Payouts
+    description: Share each payment between several wallets.
+  - name: Payroll
+  - name: Analytics
 paths:
   /coupons:
     post:
@@ -2236,6 +2244,1883 @@ paths:
                 properties:
                   error:
                     type: string
+  /webhooks:
+    get:
+      tags:
+      - Webhooks
+      summary: List webhook endpoints
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Endpoints, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - webhooks
+                properties:
+                  webhooks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Webhook'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+      - Webhooks
+      summary: Register a webhook endpoint
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - url
+              properties:
+                url:
+                  type: string
+                  format: uri
+                events:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                  default:
+                  - '*'
+                signing_secret:
+                  type: string
+                  minLength: 16
+                  description: Generated when left out.
+                merchant_id:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: The endpoint, including its signing secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - webhook
+                properties:
+                  message:
+                    type: string
+                  webhook:
+                    $ref: '#/components/schemas/Webhook'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Merchant not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /webhooks/{id}:
+    put:
+      tags:
+      - Webhooks
+      summary: Update a webhook endpoint
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url:
+                  type: string
+                  format: uri
+                events:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                active:
+                  type: boolean
+                signing_secret:
+                  type: string
+                  minLength: 16
+      responses:
+        '200':
+          description: The endpoint, including its signing secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - webhook
+                properties:
+                  message:
+                    type: string
+                  webhook:
+                    $ref: '#/components/schemas/Webhook'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+      - Webhooks
+      summary: Delete a webhook endpoint
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Deleted, with its deliveries and dead letters
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                properties:
+                  message:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /webhooks/{id}/rotate-secret:
+    post:
+      tags:
+      - Webhooks
+      summary: Rotate the signing secret
+      description: Retries that were already waiting keep the old signature. Needs the `developer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The new secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - webhook
+                - signing_secret
+                properties:
+                  webhook:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      secret_rotated_at:
+                        type: string
+                        format: date-time
+                  signing_secret:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /webhooks/{id}/verify:
+    post:
+      tags:
+      - Webhooks
+      summary: Check and reactivate an endpoint
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The endpoint answered 2xx. Its dead letters were replayed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                - status
+                properties:
+                  ok:
+                    type: boolean
+                  status:
+                    type: string
+                    enum:
+                    - ACTIVE
+                    - DEGRADED
+                    - PAUSED
+                  responseStatus:
+                    type:
+                    - integer
+                    - 'null'
+                  replayed:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          description: The endpoint did not answer 2xx
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ok
+                - status
+                properties:
+                  ok:
+                    type: boolean
+                  status:
+                    type: string
+                    enum:
+                    - ACTIVE
+                    - DEGRADED
+                    - PAUSED
+                  responseStatus:
+                    type:
+                    - integer
+                    - 'null'
+                  replayed:
+                    type: integer
+  /webhooks/{id}/backfill:
+    post:
+      tags:
+      - Webhooks
+      summary: Send past events again
+      description: Reads the delivery log of all endpoints and sends 10 events per second. Needs the `developer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event_types:
+                  oneOf:
+                  - type: string
+                  - type: array
+                    items:
+                      type: string
+                start_date:
+                  type: string
+                end_date:
+                  type: string
+      responses:
+        '200':
+          description: All events were sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  total_events:
+                    type: integer
+                  replayed_count:
+                    type: integer
+                  deliveries:
+                    type: array
+                    items:
+                      type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /webhooks/test:
+    post:
+      tags:
+      - Webhooks
+      summary: Send a test event
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event_type:
+                  type: string
+                  maxLength: 100
+                  default: payment.settled
+                webhook_id:
+                  type: string
+                  format: uuid
+                payload:
+                  type: object
+                  description: At most 64 KiB.
+      responses:
+        '200':
+          description: The test was sent once
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  dispatched_count:
+                    type: integer
+                  deliveries:
+                    type: array
+                    items:
+                      type: object
+                  payload:
+                    type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Registered webhook not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The payload is larger than 64 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+  /webhooks/deliveries:
+    get:
+      tags:
+      - Webhooks
+      summary: List deliveries
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: webhook_id
+        in: query
+        required: false
+        description: Only this endpoint.
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        description: Rows to return.
+        schema:
+          type: integer
+          default: 50
+      - name: offset
+        in: query
+        required: false
+        description: Rows to skip.
+        schema:
+          type: integer
+          default: 0
+      responses:
+        '200':
+          description: Deliveries, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - deliveries
+                - total
+                - limit
+                - offset
+                properties:
+                  deliveries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WebhookDelivery'
+                  total:
+                    type: integer
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /webhooks/deliveries/{id}/resend:
+    post:
+      tags:
+      - Webhooks
+      summary: Resend a delivery
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Sent once. Check `delivery.status` for the result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - delivery
+                properties:
+                  message:
+                    type: string
+                  delivery:
+                    $ref: '#/components/schemas/WebhookDelivery'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Delivery record not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /webhooks/dead-letters:
+    get:
+      tags:
+      - Webhooks
+      summary: List dead letters
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: webhook_id
+        in: query
+        required: false
+        description: Only this endpoint.
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        description: Rows to return.
+        schema:
+          type: integer
+          default: 50
+      - name: offset
+        in: query
+        required: false
+        description: Rows to skip.
+        schema:
+          type: integer
+          default: 0
+      responses:
+        '200':
+          description: Dead letters, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - dead_letters
+                - total
+                - limit
+                - offset
+                properties:
+                  dead_letters:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WebhookDeadLetter'
+                  total:
+                    type: integer
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /webhooks/dead-letters/{id}/replay:
+    post:
+      tags:
+      - Webhooks
+      summary: Replay a dead letter
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Sent once. Check `dead_letter.replay_status` for the result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  dead_letter:
+                    $ref: '#/components/schemas/WebhookDeadLetter'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Dead letter not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The endpoint of this dead letter was deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /webhook-alert-channels:
+    get:
+      tags:
+      - Webhooks
+      summary: List alert channels
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Alert channels
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - channels
+                properties:
+                  channels:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WebhookAlertChannel'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+      - Webhooks
+      summary: Add an alert channel
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - type
+              - config
+              properties:
+                type:
+                  type: string
+                  enum:
+                  - slack
+                  - pagerduty
+                  - email
+                  - discord
+                  - telegram
+                config:
+                  type: object
+                  description: '`webhook_url` for slack and discord, `routing_key` for pagerduty, `email` for email,
+                    `chat_id` for telegram.'
+      responses:
+        '201':
+          description: Channel added
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - channel
+                properties:
+                  channel:
+                    $ref: '#/components/schemas/WebhookAlertChannel'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /webhook-alert-channels/{id}:
+    delete:
+      tags:
+      - Webhooks
+      summary: Remove an alert channel
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Removed. Also returned for an unknown id
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /dunning/workflow:
+    get:
+      tags:
+      - Dunning
+      summary: Get the dunning steps
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Saved steps, or the defaults
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - steps
+                - is_default
+                properties:
+                  steps:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DunningStep'
+                  is_default:
+                    type: boolean
+                  updated_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                  placeholders:
+                    type: array
+                    items:
+                      type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags:
+      - Dunning
+      summary: Replace the dunning steps
+      description: Days must increase, and the last step must be `final_attempt`. Needs the `admin` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - steps
+              properties:
+                steps:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items:
+                    $ref: '#/components/schemas/DunningStep'
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - steps
+                - is_default
+                properties:
+                  steps:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DunningStep'
+                  is_default:
+                    type: boolean
+                  updated_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+        '400':
+          description: The steps break a rule
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+                  problems:
+                    type: array
+                    items:
+                      type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /dunning/process:
+    post:
+      tags:
+      - Dunning
+      summary: Run the due dunning steps
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: What each due subscription did
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - processed
+                - results
+                properties:
+                  processed:
+                    type: integer
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - subscription_id
+                      - action
+                      properties:
+                        subscription_id:
+                          type: string
+                          format: uuid
+                        action:
+                          type: string
+                          enum:
+                          - recovered
+                          - deferred
+                          - scheduled_next_retry
+                          - reminder_sent
+                          - cancelled
+                        reason:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /dunning/analytics:
+    get:
+      tags:
+      - Dunning
+      summary: Get the recovery funnel
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Recovery funnel
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - funnel
+                properties:
+                  funnel:
+                    type: object
+                    properties:
+                      failed_invoices:
+                        type: integer
+                      recovered_invoices:
+                        type: integer
+                      exhausted_invoices:
+                        type: integer
+                      failed_volume:
+                        type: string
+                        description: Raw token units.
+                      recovered_volume:
+                        type: string
+                        description: Raw token units.
+                      net_churn_prevented_count:
+                        type: integer
+                      net_churn_prevented_volume:
+                        type: string
+                        description: Raw token units.
+                      recovery_rate:
+                        type: number
+                        description: Fraction from 0 to 1.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /payout-splits:
+    get:
+      tags:
+      - Payouts
+      summary: List payout splits
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Splits, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - payout_splits
+                properties:
+                  payout_splits:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PayoutSplit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+      - Payouts
+      summary: Create a payout split
+      description: Needs the `owner` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - recipient_wallet
+              - percentage_basis_points
+              properties:
+                recipient_wallet:
+                  type: string
+                percentage_basis_points:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                  description: Share of each payment. 100 is 1%.
+                label:
+                  type: string
+                  maxLength: 255
+                is_active:
+                  type: boolean
+                  default: true
+      responses:
+        '201':
+          description: Split created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - payout_split
+                properties:
+                  message:
+                    type: string
+                  payout_split:
+                    $ref: '#/components/schemas/PayoutSplit'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: This recipient already has a payout split
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The active splits together break a rule, such as more than 100%
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /payout-splits/{id}:
+    patch:
+      tags:
+      - Payouts
+      summary: Update a payout split
+      description: Needs the `owner` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                percentage_basis_points:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                  description: Share of each payment. 100 is 1%.
+                label:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 255
+                is_active:
+                  type: boolean
+      responses:
+        '200':
+          description: Split updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - payout_split
+                properties:
+                  message:
+                    type: string
+                  payout_split:
+                    $ref: '#/components/schemas/PayoutSplit'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Payout split not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The active splits together break a rule, such as more than 100%
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags:
+      - Payouts
+      summary: Deactivate a payout split
+      description: Needs the `owner` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Split deactivated
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - payout_split
+                properties:
+                  message:
+                    type: string
+                  payout_split:
+                    $ref: '#/components/schemas/PayoutSplit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Payout split not found or already inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /payout-distributions:
+    get:
+      tags:
+      - Payouts
+      summary: List payout distributions
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        description: Rows to return.
+        schema:
+          type: integer
+          default: 100
+          maximum: 500
+      responses:
+        '200':
+          description: Distributions, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - payout_distributions
+                properties:
+                  payout_distributions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PayoutDistribution'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /payout-distributions/reconcile:
+    post:
+      tags:
+      - Payouts
+      summary: Reconcile payout distributions
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Counts. All zeros when no relayer key is configured
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - checked
+                - updated
+                - retried
+                properties:
+                  checked:
+                    type: integer
+                  updated:
+                    type: integer
+                  retried:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /payroll/streams:
+    get:
+      tags:
+      - Payroll
+      summary: List payroll streams
+      description: Fails with 500 on a fresh install, because no migration creates the `payroll_streams` table.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Active streams, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - streams
+                properties:
+                  streams:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        recipientLabel:
+                          type: string
+                        tokenSymbol:
+                          type: string
+                        ratePerSecond:
+                          type: number
+                        startTime:
+                          type: integer
+                          description: Unix time in milliseconds.
+                        endTime:
+                          type: integer
+                          description: Unix time in milliseconds.
+                        withdrawnAmount:
+                          type: number
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /payroll/streams/claim:
+    post:
+      tags:
+      - Payroll
+      summary: Submit a signed stream withdrawal
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - stream_id
+              - signed_envelope_xdr
+              properties:
+                stream_id:
+                  type: string
+                  format: uuid
+                signed_envelope_xdr:
+                  type: string
+                  maxLength: 200000
+      responses:
+        '200':
+          description: Confirmed on-chain
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - tx_hash
+                - status
+                properties:
+                  tx_hash:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                    - SUCCESS
+        '400':
+          description: Missing field, invalid XDR, or refused by the network
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The transaction source is not the recipient
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Stream not found or access denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          description: The transaction failed or was not confirmed in time
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+                  status:
+                    type: string
+                  hash:
+                    type: string
+  /analytics/challenge:
+    post:
+      tags:
+      - Analytics
+      summary: Request a wallet challenge
+      security: []
+      parameters:
+      - name: Origin
+        in: header
+        required: true
+        description: The server's `ORBIT_ANALYTICS_ALLOWED_ORIGIN`.
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - wallet_address
+              properties:
+                wallet_address:
+                  type: string
+      responses:
+        '200':
+          description: Message to sign. Valid once, for 5 minutes
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - challenge_id
+                - message
+                properties:
+                  challenge_id:
+                    type: string
+                    format: uuid
+                  message:
+                    type: string
+        '400':
+          description: Invalid merchant wallet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The origin is not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Merchant wallet is not registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Analytics is not configured, or the database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /analytics/session:
+    post:
+      tags:
+      - Analytics
+      summary: Exchange a signature for a session
+      security: []
+      parameters:
+      - name: Origin
+        in: header
+        required: true
+        description: The server's `ORBIT_ANALYTICS_ALLOWED_ORIGIN`.
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - challenge_id
+              - signature
+              properties:
+                challenge_id:
+                  type: string
+                  format: uuid
+                signature:
+                  type: string
+                  description: Base64 SEP-53 signature of the message.
+      responses:
+        '200':
+          description: Session token
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - token
+                - expires_in_seconds
+                properties:
+                  token:
+                    type: string
+                  expires_in_seconds:
+                    type: integer
+        '400':
+          description: Invalid signature request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Wrong signature, or the challenge expired or was used
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The origin is not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Analytics is not configured, or the database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /analytics/overview:
+    get:
+      tags:
+      - Analytics
+      summary: Get the revenue overview
+      security:
+      - analyticsSession: []
+      parameters:
+      - name: range
+        in: query
+        required: false
+        description: Period.
+        schema:
+          type: string
+          enum:
+          - 7D
+          - 30D
+          - 90D
+          - 1Y
+          default: 30D
+      responses:
+        '200':
+          description: Overview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  range:
+                    type: string
+                  period_start:
+                    type: string
+                    format: date-time
+                  period_end:
+                    type: string
+                    format: date-time
+                  active_subscribers:
+                    type: integer
+                  new_subscribers:
+                    type: integer
+                  previous_new_subscribers:
+                    type: integer
+                  mrr_usdc_units:
+                    type: string
+                    description: Raw token units.
+                  mrr_incomplete:
+                    type: boolean
+                  settled_volume_usdc_units:
+                    type: string
+                    description: Raw token units.
+                  period_settled_usdc_units:
+                    type: string
+                    description: Raw token units.
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date:
+                          type: string
+                          format: date
+                        amount_usdc_units:
+                          type: string
+                          description: Raw token units.
+        '400':
+          description: Unknown range
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or expired session token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Analytics is not configured, or the database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /analytics/cohorts:
+    get:
+      tags:
+      - Analytics
+      summary: Get cohort retention
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: plan_id
+        in: query
+        required: false
+        description: Only this plan.
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: false
+        description: First sign-up date.
+        schema:
+          type: string
+      - name: to
+        in: query
+        required: false
+        description: End of the sign-up period, not included.
+        schema:
+          type: string
+      - name: months
+        in: query
+        required: false
+        description: Months to follow.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 24
+          default: 12
+      responses:
+        '200':
+          description: Retention per sign-up month
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - cohorts
+                properties:
+                  cohorts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        cohort:
+                          type: string
+                          description: UTC month, YYYY-MM.
+                        acquired:
+                          type: integer
+                        cells:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              month:
+                                type: integer
+                              retained:
+                                type: integer
+                              retention:
+                                type: number
+                                description: Percent.
+                              churned_wallets:
+                                type: array
+                                items:
+                                  type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /reports/transactions/export:
+    get:
+      tags:
+      - Analytics
+      summary: Export transactions as CSV
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: start_date
+        in: query
+        required: false
+        description: First day, UTC.
+        schema:
+          type: string
+          format: date
+      - name: end_date
+        in: query
+        required: false
+        description: Last day, included, UTC.
+        schema:
+          type: string
+          format: date
+      - name: plan_id
+        in: query
+        required: false
+        description: Only this plan.
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        description: Only this status.
+        schema:
+          type: string
+          enum:
+          - settled
+          - refunded
+      responses:
+        '200':
+          description: CSV file, newest first. Refunds have negative amounts
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          description: Invalid or unknown filter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: Analytics is not configured, or the database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   securitySchemes:
     customerSession:
@@ -2248,6 +4133,10 @@ components:
       type: http
       scheme: bearer
       description: An Orbit API key, `orb_test_...` or `orb_live_...`.
+    analyticsSession:
+      type: http
+      scheme: bearer
+      description: Merchant wallet session from POST /analytics/session (15 minutes). Not an API key.
     metricsToken:
       type: http
       scheme: bearer
@@ -2655,6 +4544,244 @@ components:
           type: object
           additionalProperties:
             type: string
+    Webhook:
+      type: object
+      required:
+      - id
+      - url
+      - events
+      - active
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        signing_secret:
+          type: string
+          description: Secret. Do not log it.
+        events:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        previous_signing_secret:
+          type:
+          - string
+          - 'null'
+        secret_rotated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    WebhookDelivery:
+      type: object
+      required:
+      - id
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        webhook_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+        status:
+          type: string
+          enum:
+          - success
+          - retrying
+          - dead_lettered
+          - failed
+        attempt_count:
+          type: integer
+        next_retry_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        response_status:
+          type:
+          - integer
+          - 'null'
+        response_body:
+          type:
+          - string
+          - 'null'
+        latency_ms:
+          type:
+          - integer
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+    WebhookDeadLetter:
+      type: object
+      required:
+      - id
+      - event_type
+      properties:
+        id:
+          type: string
+          format: uuid
+        delivery_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        webhook_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+        payload:
+          type: object
+        destination_url:
+          type: string
+        attempt_count:
+          type: integer
+        last_response_status:
+          type:
+          - integer
+          - 'null'
+        last_response_body:
+          type:
+          - string
+          - 'null'
+        failed_at:
+          type: string
+          format: date-time
+        replayed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        replay_status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - success
+          - failed
+          - null
+    WebhookAlertChannel:
+      type: object
+      required:
+      - id
+      - type
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+        config:
+          type: object
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    DunningStep:
+      type: object
+      required:
+      - day
+      - retry_pull
+      - step_type
+      - email_subject
+      - email_body
+      properties:
+        day:
+          type: integer
+          minimum: 1
+          maximum: 30
+        retry_pull:
+          type: boolean
+        step_type:
+          type: string
+          enum:
+          - polite_reminder
+          - urgent_notice
+          - recovery_link
+          - final_attempt
+        email_subject:
+          type: string
+          minLength: 1
+          maxLength: 200
+        email_body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+    PayoutSplit:
+      type: object
+      required:
+      - id
+      - recipient_wallet
+      - percentage_basis_points
+      - is_active
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        recipient_wallet:
+          type: string
+        percentage_basis_points:
+          type: integer
+        label:
+          type:
+          - string
+          - 'null'
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PayoutDistribution:
+      type: object
+      required:
+      - id
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        subscription_id:
+          type: string
+          format: uuid
+        recipient_wallet:
+          type: string
+        amount_usdc_units:
+          type: string
+          description: Raw token units.
+        primary_tx_hash:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending
+          - submitted
+          - settled
+          - failed
+          - skipped
+        created_at:
+          type: string
+          format: date-time
   responses:
     Unauthorized:
       description: Missing, malformed or revoked API key, or a bad request signature
@@ -2791,8 +4918,9 @@ components:
             error: Database unavailable
     ServerError:
       description: >
-        Server misconfiguration, database error or Soroban error. The message
-        is passed through.
+        Server misconfiguration, database error or Soroban error. Unexpected
+        errors return `Internal server error` with a `requestId` to look up in
+        the server log.
       content:
         application/json:
           schema:

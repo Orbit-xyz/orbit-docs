@@ -92,6 +92,8 @@ Amounts on chain are integers in raw token units, and USDC has 7 decimals, so 29
 
 ## Failure handling
 
+The Merchant API can send the reminders and retries for you. See [Dunning](/subscriptions/dunning).
+
 The quoted messages below are checks in the contract source. The deployed contract returns only `Error(WasmVm, InvalidAction)` for them, as explained in [contract errors](/contracts/errors#panic-messages).
 
 | Failure | Meaning | Action |

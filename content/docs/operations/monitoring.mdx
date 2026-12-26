@@ -7,8 +7,8 @@ The Orbit backend (`apps/backend`) exposes three operational endpoints. None of 
 
 | Endpoint | Use it for | Auth |
 |---|---|---|
-| [`GET /health/live`](#liveness-health-live) | Liveness probe: restart the process if it fails | None |
-| [`GET /health/ready`](#readiness-health-ready) | Readiness probe: send traffic only when it passes | None |
+| [`GET /health/live`](#liveness-healthlive) | Liveness probe: restart the process if it fails | None |
+| [`GET /health/ready`](#readiness-healthready) | Readiness probe: send traffic only when it passes | None |
 | [`GET /metrics`](#metrics) | Prometheus scraping | `METRICS_TOKEN` |
 
 ## Liveness: `/health/live`
