@@ -19,7 +19,7 @@ sequenceDiagram
   participant O as Orbit contract
   participant A as Orbit API
   participant R as Recipient
-  S->>O: create_stream(deposit, duration)
+  S->>O: create_stream(deposit, start, stop)
   Note over O: The deposit is released second by second
   R->>R: sign withdraw_from_stream in the wallet
   R->>A: POST /payroll/streams/claim
@@ -32,11 +32,13 @@ sequenceDiagram
 The release is linear:
 
 ```text
-earned    = deposit * seconds elapsed / duration
+earned    = deposit * (now - start_time) / (stop_time - start_time)
 available = earned - already withdrawn
 ```
 
-For a deposit of 3000 USDC over 30 days, 1000 USDC is earned after 10 days. If 400 was withdrawn before, 600 is available.
+For a deposit of 3000 USDC over 30 days, 1000 USDC is earned after 10 days. If 400 was withdrawn before, 600 is available. Nothing is earned before `start_time`, and everything is earned at `stop_time`.
+
+To stop a stream early, call `cancel_stream`. The sender **and** the recipient must both sign it. The recipient gets what is earned so far, and the sender gets the rest back.
 
 ## List streams
 
