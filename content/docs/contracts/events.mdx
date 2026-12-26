@@ -25,6 +25,20 @@ State-changing entrypoints publish events when they succeed. Some feature calls 
 | `vault_terms_updated` | [`update_vault_terms`](/contracts/update-vault-terms) | `(vault_terms_updated, user, merchant)` | `(new_amount, new_interval_seconds)` |
 | `merchant_vault_cancelled` | [`merchant_cancel_vault`](/contracts/merchant-cancel-vault) | `(merchant_vault_cancelled, user, merchant)` | `()` |
 | `subscriber_refunded` | [`refund_subscriber`](/contracts/refund-subscriber) | `(subscriber_refunded, merchant, user)` | `(token, refund_amount)` |
+| `escrow_held` | `pull_funds`, when the vault has an [escrow policy](/contracts/pull-escrow) | `(escrow_held, pull_id)` | `(user, merchant, amount)` |
+| `esc_tout` | [`claim_expired_dispute`](/contracts/pull-escrow#claim_expired_dispute) | `(esc_tout, escrow_id, caller)` | `amount` |
+| `payroll_summary` | `batch_disburse` and the [proposal payouts](/contracts/payroll-proposals) | `(payroll_summary, sender, proposal_id)` | `(tokens, volumes, recipient_count, ledger)` |
+| `payroll_proposed` | [Both propose functions](/contracts/payroll-proposals) | `(payroll_proposed, sender, proposal_id)` | `(token, required_approvals, approver_count, total_amount)` |
+| `payroll_approved` | [`approve_payroll_proposal`](/contracts/payroll-proposals#approve_payroll_proposal) | `(payroll_approved, approver, proposal_id)` | `(approvals, required_approvals)` |
+| `payroll_executed` | `execute_payroll_proposal` and `batch_disburse_multisig` | `(payroll_executed, sender, proposal_id)` | `(token, recipient_count, total_amount)` |
+| `batch_disbursed_multisig` | [`batch_disburse_multisig`](/contracts/payroll-proposals#batch_disburse_multisig) | `(batch_disbursed_multisig, sender, proposal_id)` | `(token, recipient_count, total_amount)` |
+| `payroll_escrow_created` | [`create_payroll_escrow`](/contracts/payroll-escrow) | `(payroll_escrow_created, sender, payroll_id)` | `(recipient, token, amount, expiration_timestamp)` |
+| `payroll_escrow_claimed` | [`claim_payroll_escrow`](/contracts/payroll-escrow#claim_payroll_escrow) | `(payroll_escrow_claimed, recipient, payroll_id)` | `(token, amount)` |
+| `payroll_escrow_reclaimed` | [`reclaim_unclaimed_payroll`](/contracts/payroll-escrow#reclaim_unclaimed_payroll) | `(payroll_escrow_reclaimed, sender, payroll_id)` | `(token, unclaimed)` |
+| `payroll_batch_cancelled` | [`cancel_batch_payroll`](/contracts/payroll-escrow#cancel_batch_payroll) | `(payroll_batch_cancelled, sender, payroll_id)` | `(token, unclaimed)` |
+| `merkle_payroll_created` | [`create_merkle_payroll`](/contracts/merkle-payroll) | `(merkle_payroll_created, sender, claim_id)` | `(token, merkle_root, total_amount, expiration_timestamp)` |
+| `merkle_payroll_claimed` | [`claim_merkle_payroll`](/contracts/merkle-payroll#claim_merkle_payroll) | `(merkle_payroll_claimed, recipient, claim_id)` | `(token, amount)` |
+| `merkle_payroll_reclaimed` | [`reclaim_merkle_payroll`](/contracts/merkle-payroll#reclaim_merkle_payroll) | `(merkle_payroll_reclaimed, sender, claim_id)` | `(token, unclaimed)` |
 
 ## Decode a transaction
 
@@ -44,7 +58,7 @@ State-changing entrypoints publish events when they succeed. Some feature calls 
 | data 3 | `trial_end_timestamp` | `u64` | Zero for a vault without a trial |
 | data 4 | `setup_fee` | `i128` | Setup charge, or zero when not configured |
 
-It is published when a no-trial vault creation entrypoint succeeds, including when it overwrites an existing vault for the same pair.
+It is published when a no-trial vault creation entrypoint succeeds.
 
 `trial_end_timestamp` and `setup_fee` are zero for a regular vault or a vault created with a custom grace period. See [`create_vault_with_trial`](/contracts/create-vault-with-trial) for the trial event.
 
@@ -149,6 +163,62 @@ The data payload is empty (`()`). The topics are `user` then `merchant`, the rev
 | data 1 | `refund_amount` | `i128` | Raw units transferred |
 
 Unlike the vault events, the merchant is the **first** topic here. To filter for a merchant's own refunds, put the merchant address right after the event name, and the `"*"` wildcard last.
+
+### `escrow_held`
+
+`pull_id` is a `u64`. Keep it: every later escrow call needs it. `amount` is the raw units held. The same transaction also publishes `funds_pulled`, although the merchant has not been paid yet.
+
+### `esc_tout`
+
+`caller` received the full `amount` because the arbitrator did not decide in time. The data is a single `i128`, not a tuple. The other escrow calls (`configure_escrow`, `raise_dispute`, `resolve_pull_dispute` and `claim_escrow_funds`) publish no Orbit event.
+
+### `payroll_summary`
+
+Totals per token, for payrolls that pay in more than one. `volumes[i]` is the total for `tokens[i]`. `batch_disburse` leaves out the `proposal_id` topic. Proposal payouts leave out `ledger`, the ledger sequence.
+
+### `payroll_proposed`
+
+`total_amount` adds up every split, even when the splits use different tokens.
+
+### `payroll_approved`
+
+`approvals` is the count after this approval. The proposal can be executed once it reaches `required_approvals`.
+
+### `payroll_executed`
+
+The payroll was paid. `token` is the one given in the proposal. Use `payroll_summary` for the real totals per token.
+
+### `batch_disbursed_multisig`
+
+Published after `payroll_executed` and `payroll_summary`, only when the approvals were collected as signatures.
+
+### `payroll_escrow_created`
+
+The sender locked `amount` for `recipient`. Claims are accepted until `expiration_timestamp`.
+
+### `payroll_escrow_claimed`
+
+`amount` is this claim only. A recipient can claim several times.
+
+### `payroll_escrow_reclaimed`
+
+The sender took back `unclaimed` after expiry.
+
+### `payroll_batch_cancelled`
+
+The sender cancelled and took back `unclaimed`.
+
+### `merkle_payroll_created`
+
+`merkle_root` is a `BytesN<32>`. Recipients can claim until `expiration_timestamp`.
+
+### `merkle_payroll_claimed`
+
+One recipient was paid. The recipient is a topic, so a wallet can watch for its own payments.
+
+### `merkle_payroll_reclaimed`
+
+The sender took back what nobody claimed.
 
 ## Only on success
 

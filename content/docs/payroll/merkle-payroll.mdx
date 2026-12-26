@@ -1,13 +1,26 @@
 ---
-title: "Merkle payroll proofs"
-description: "Build the root and the per-recipient proofs for a payroll that people claim themselves."
+title: "Merkle payroll"
+description: "Fund one payroll for many people, who each claim their own share with a proof."
 ---
 
 [`batch_disburse`](/contracts/batch-disburse) pays everyone in one transaction, so the list has to fit in one. A Merkle payroll does not: the sender locks the total and publishes one 32-byte root, and each recipient claims their own payment with a proof.
 
 <Note>
-  **Preview.** `create_merkle_payroll` and `claim_merkle_payroll` are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. You can build and check proofs today, but not submit them there.
+  **Preview.** The Merkle payroll functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. You can build and check proofs today, but not submit them there.
 </Note>
+
+## Batch or Merkle?
+
+| | [`batch_disburse`](/contracts/batch-disburse) | Merkle payroll |
+|---|---|---|
+| Recipients | As many as fit in one transaction | Thousands |
+| Recipients have to act | No, they are just paid | Yes, or someone claims for them |
+| Money | Goes straight to recipients | Held by the contract until claimed |
+| One recipient has no trustline | The whole batch fails | Only their claim fails, and they can retry |
+| Network fees | One transaction, paid by the sender | One transaction per claim |
+| Privacy | Every payment is in one public call | An amount is public only once claimed |
+
+Use `batch_disburse` when the list fits and you want everyone paid now. Use a Merkle payroll when the list is too long, or when recipients are not all ready.
 
 ## Build the proofs
 
@@ -42,4 +55,72 @@ A recipient can appear more than once with different amounts. The same recipient
 
 The tool's tests compare its output with values made by `merkle_leaf` and `merkle_hash_pair` in the [contract source](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L7455-L7478).
 
-To build proofs from a script instead, use the [Merkle payroll example](/examples).
+### Build it in TypeScript
+
+This builds the same tree. It needs `@stellar/stellar-sdk`, and `amount` is a `bigint` in raw units.
+
+```ts
+import { createHash } from "node:crypto";
+import { Address } from "@stellar/stellar-sdk";
+
+const sha256 = (...parts: Buffer[]) => createHash("sha256").update(Buffer.concat(parts)).digest();
+
+function leaf(recipient: string, amount: bigint) {
+  const amountBytes = Buffer.from(amount.toString(16).padStart(32, "0"), "hex");
+  return sha256(Buffer.from(new Address(recipient).toScVal().toXDR()), amountBytes);
+}
+
+const pair = (a: Buffer, b: Buffer) => (Buffer.compare(a, b) <= 0 ? sha256(a, b) : sha256(b, a));
+
+export function merkleProof(payments: { recipient: string; amount: bigint }[], index: number) {
+  let layer = payments.map((payment) => leaf(payment.recipient, payment.amount));
+  const proof: Buffer[] = [];
+  while (layer.length > 1) {
+    const sibling = layer[index ^ 1];
+    if (sibling) proof.push(sibling);
+    const next: Buffer[] = [];
+    for (let i = 0; i < layer.length; i += 2) {
+      next.push(layer[i + 1] ? pair(layer[i], layer[i + 1]) : layer[i]);
+    }
+    layer = next;
+    index >>= 1;
+  }
+  return { root: layer[0].toString("hex"), proof: proof.map((hash) => hash.toString("hex")) };
+}
+```
+
+For a complete script with CSV checks, see the [Merkle payroll example](/examples).
+
+## Fund, claim, reclaim
+
+<Steps>
+  <Step title="Fund">
+    The sender approves Orbit for the total, then calls `create_merkle_payroll`. The contract takes the full total at once and returns a claim id.
+
+    ```bash
+    stellar contract invoke --id $ORBIT --source treasury --network testnet -- \
+      create_merkle_payroll --sender $TREASURY --token $TOKEN \
+      --merkle_root $ROOT --total_amount $TOTAL --duration_seconds 2592000
+    ```
+  </Step>
+
+  <Step title="Claim">
+    Until the deadline, anyone can submit a recipient's claim. The money always goes to the recipient, so you can claim for people who have no XLM for fees.
+
+    ```bash
+    stellar contract invoke --id $ORBIT --source anyone --network testnet -- \
+      claim_merkle_payroll --claim_id 0 --recipient $RECIPIENT \
+      --amount 425000000 --proof '["9f2c...", "41ab..."]'
+    ```
+  </Step>
+
+  <Step title="Reclaim">
+    After the deadline, the sender calls `reclaim_merkle_payroll` to get back what nobody claimed.
+  </Step>
+</Steps>
+
+- **Claim window.** `duration_seconds` starts when the payroll is created. Claims are accepted up to and including the deadline, and the reclaim only works after it. The window cannot be extended or cut short, so the total stays locked until then.
+- **No double claims.** The contract records each paid leaf. A second claim fails with `Leaf already claimed`.
+- **Check the total.** The contract cannot see your list. If the total is lower than the sum of the payments, the last people to claim are refused.
+
+For signatures and errors, see the [contract reference](/contracts/merkle-payroll).

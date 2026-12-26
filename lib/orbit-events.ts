@@ -23,6 +23,29 @@ export const ORBIT_EVENTS: Record<string, { topics: string[]; data: string[] }> 
   vault_terms_updated: { topics: ['user', 'merchant'], data: ['new_amount', 'new_interval_seconds'] },
   merchant_vault_cancelled: { topics: ['user', 'merchant'], data: [] },
   subscriber_refunded: { topics: ['merchant', 'user'], data: ['token', 'refund_amount'] },
+  escrow_held: { topics: ['pull_id'], data: ['user', 'merchant', 'amount'] },
+  esc_tout: { topics: ['escrow_id', 'caller'], data: ['amount'] },
+  payroll_summary: { topics: ['sender', 'proposal_id'], data: ['tokens', 'volumes', 'recipient_count', 'ledger'] },
+  payroll_proposed: {
+    topics: ['sender', 'proposal_id'],
+    data: ['token', 'required_approvals', 'approver_count', 'total_amount'],
+  },
+  payroll_approved: { topics: ['approver', 'proposal_id'], data: ['approvals', 'required_approvals'] },
+  payroll_executed: { topics: ['sender', 'proposal_id'], data: ['token', 'recipient_count', 'total_amount'] },
+  batch_disbursed_multisig: { topics: ['sender', 'proposal_id'], data: ['token', 'recipient_count', 'total_amount'] },
+  payroll_escrow_created: {
+    topics: ['sender', 'payroll_id'],
+    data: ['recipient', 'token', 'amount', 'expiration_timestamp'],
+  },
+  payroll_escrow_claimed: { topics: ['recipient', 'payroll_id'], data: ['token', 'amount'] },
+  payroll_escrow_reclaimed: { topics: ['sender', 'payroll_id'], data: ['token', 'unclaimed'] },
+  payroll_batch_cancelled: { topics: ['sender', 'payroll_id'], data: ['token', 'unclaimed'] },
+  merkle_payroll_created: {
+    topics: ['sender', 'claim_id'],
+    data: ['token', 'merkle_root', 'total_amount', 'expiration_timestamp'],
+  },
+  merkle_payroll_claimed: { topics: ['recipient', 'claim_id'], data: ['token', 'amount'] },
+  merkle_payroll_reclaimed: { topics: ['sender', 'claim_id'], data: ['token', 'unclaimed'] },
 };
 
 /** Events of the Stellar Asset Contract. The last topic is the asset. */

@@ -43,16 +43,19 @@ pub fn create_vault(
 ## Effects
 
 1. Writes `VaultData { token, amount_per_interval, interval_seconds, last_pull_timestamp: 0 }` under `VaultKey { user, merchant }` in persistent storage.
-2. Overwrites any vault that already exists for the same pair.
+2. If a vault already exists for the same pair, the result depends on the version:
+   - **Testnet deployment:** the call replaces it and sets `last_pull_timestamp` back to `0`.
+   - **Source on `main`:** the call fails with `Vault already exists`. Cancel the old vault first, or change it with [`update_vault_terms`](/contracts/update-vault-terms).
 
 ## Errors
 
-Both checks run after `user.require_auth()` and before anything is written, so a rejected call leaves any existing vault untouched.
+The checks run after `user.require_auth()` and before anything is written, so a rejected call leaves any existing vault untouched.
 
 | Message | Cause | Fix |
 |---|---|---|
 | `amount_per_interval must be positive` | `amount_per_interval <= 0` | Pass an amount greater than zero, in raw token units |
 | `interval_seconds must be greater than zero` | `interval_seconds == 0` | Pass an interval of at least 1 second |
+| `Vault already exists` | `main` only. This pair already has a vault | Cancel it first with [`cancel_vault`](/contracts/cancel-vault) |
 
 See [contract errors](/contracts/errors) for the full list and how to catch them in simulation.
 

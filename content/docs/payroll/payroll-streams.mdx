@@ -1,0 +1,95 @@
+---
+title: "Payroll streams"
+description: "Pay someone continuously, and let them withdraw what they have earned so far."
+---
+
+A stream locks a deposit in the contract and releases it to one recipient little by little. The recipient withdraws whenever they like.
+
+<Note>
+  **Preview.** `create_stream`, `withdraw_from_stream` and `cancel_stream` are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`.
+</Note>
+
+<Warning>
+  The two API routes below are not usable yet on a fresh install. They read a `payroll_streams` table that no migration in the repository creates, and nothing writes to it. The list returns `500` and a claim returns `404`. Until that is fixed, call the contract directly.
+</Warning>
+
+```mermaid
+sequenceDiagram
+  participant S as Sender
+  participant O as Orbit contract
+  participant A as Orbit API
+  participant R as Recipient
+  S->>O: create_stream(deposit, duration)
+  Note over O: The deposit is released second by second
+  R->>R: sign withdraw_from_stream in the wallet
+  R->>A: POST /payroll/streams/claim
+  A->>O: submit the signed transaction
+  O-->>R: what has been earned so far
+```
+
+## How much is earned
+
+The release is linear:
+
+```text
+earned    = deposit * seconds elapsed / duration
+available = earned - already withdrawn
+```
+
+For a deposit of 3000 USDC over 30 days, 1000 USDC is earned after 10 days. If 400 was withdrawn before, 600 is available.
+
+## List streams
+
+<Endpoint method="GET" path="/payroll/streams" />
+
+Returns the merchant's active streams, newest first.
+
+```json
+{
+  "streams": [
+    {
+      "id": "3e9a1c7b-5d24-4f80-8b6e-1a2c3d4e5f60",
+      "recipientLabel": "Ada",
+      "tokenSymbol": "USDC",
+      "ratePerSecond": 0.00115741,
+      "startTime": 1796083200000,
+      "endTime": 1798675200000,
+      "withdrawnAmount": 400
+    }
+  ]
+}
+```
+
+`startTime` and `endTime` are in **milliseconds**. The names use camelCase, unlike the rest of the API. `ratePerSecond` and `withdrawnAmount` are JavaScript numbers meant for display, so use the contract for exact amounts.
+
+## Claim
+
+<Endpoint method="POST" path="/payroll/streams/claim" />
+
+<ParamField body="stream_id" type="string" required>
+  The `id` from the list.
+</ParamField>
+
+<ParamField body="signed_envelope_xdr" type="string" required>
+  A `withdraw_from_stream` transaction, signed by the recipient. At most 200000 characters.
+</ParamField>
+
+The API submits the transaction and waits up to about 10 seconds. Success returns `{ "tx_hash": "...", "status": "SUCCESS" }`.
+
+| Status | When |
+|---|---|
+| `400` | A field is missing, the XDR is not a transaction, or the network refused it |
+| `403` | The transaction's source account is not the recipient |
+| `404` | No such stream for this merchant |
+| `502` | The transaction failed, or was not confirmed in time. Check `hash` before you retry |
+
+## Streams, escrow or batch?
+
+| You want | Use |
+|---|---|
+| Pay a list of people now | [Batch payroll](/payroll/batch-payroll) |
+| Let one person collect a fixed amount before a deadline | [Payroll escrow](/contracts/payroll-escrow) |
+| Let thousands of people collect | [Merkle payroll](/payroll/merkle-payroll) |
+| Release pay continuously over time | A stream |
+
+Checked against [`index.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/index.js) at `3905bcc`.

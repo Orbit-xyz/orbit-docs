@@ -1,0 +1,109 @@
+---
+title: "Multi-sig payroll"
+description: "Require several people to approve a payroll before it is paid."
+---
+
+With `batch_disburse`, one signature sends the money. A payroll proposal waits until enough approvers agree. One person prepares it, and the contract counts the approvals.
+
+<Note>
+  **Preview.** Payroll proposals are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`.
+</Note>
+
+```mermaid
+sequenceDiagram
+  participant S as Sender (treasury)
+  participant A as Approvers
+  participant O as Orbit contract
+  participant T as Token contract
+  S->>O: propose_batch_disburse(splits, 2, [A1, A2, A3])
+  O-->>S: proposal id
+  A->>O: approve_payroll_proposal (A1)
+  A->>O: approve_payroll_proposal (A3)
+  S->>T: approve(Orbit, total)
+  Note over S,O: Anyone can call execute
+  S->>O: execute_payroll_proposal(id)
+  O->>T: check the sender's allowance
+  O->>T: transfer_from for each split
+  T-->>O: all succeed, or everything reverts
+```
+
+## Steps
+
+<Steps>
+  <Step title="Propose">
+    The sender signs `propose_batch_disburse` with the payments, up to 20 approvers, and how many of them must agree. The payments cannot be changed afterwards. To fix a mistake, make a new proposal.
+
+    On `main`, each split also names its token, so one payroll can pay in several.
+
+    ```bash
+    stellar contract invoke --id $ORBIT --source treasury --network testnet -- \
+      propose_batch_disburse --sender $TREASURY --token $TOKEN \
+      --splits '[{"recipient":"GBXQ...A8S","amount":"42000000000","token":"'$TOKEN'"}]' \
+      --required_approvals 2 --approvers '["GDQP...4N2","GA4B...78K","GBBD...LA5"]'
+    ```
+  </Step>
+
+  <Step title="Approve">
+    Each approver reads the proposal and signs their own approval. Check `splits`, not only the total.
+
+    ```bash
+    stellar contract invoke --id $ORBIT --source approver1 --network testnet -- \
+      get_payroll_proposal --proposal_id 0
+
+    stellar contract invoke --id $ORBIT --source approver1 --network testnet -- \
+      approve_payroll_proposal --approver $APPROVER1 --proposal_id 0
+    ```
+  </Step>
+
+  <Step title="Execute">
+    The sender approves Orbit on the token for the total. Then anyone calls `execute_payroll_proposal`.
+
+    ```bash
+    stellar contract invoke --id $ORBIT --source treasury --network testnet -- \
+      execute_payroll_proposal --proposal_id 0
+    ```
+  </Step>
+</Steps>
+
+## Threshold rules
+
+| Attempt | Result |
+|---|---|
+| The same approver approves twice | Refused: `Approver has already approved this proposal` |
+| Someone outside the list approves | Refused: `Address is not an approver for this proposal` |
+| Execute too early | Refused: `Approval threshold not met` |
+| Execute twice | Refused: `Proposal already executed` |
+| Approve after the threshold is met, before execution | Allowed. The extra approval is recorded |
+| The sender is also an approver | Allowed, but they still have to approve |
+| Take back an approval | Not possible |
+
+Every check is listed in the [payroll proposal errors](/contracts/payroll-proposals#errors).
+
+## When the allowance is checked
+
+Only at **execution**. A proposal can be created and approved with no allowance and no balance. If the money is missing at execution, nothing is paid, the proposal stays open, and you can execute it again once the treasury is ready.
+
+This also gives the sender a stop button. A proposal has no expiry and cannot be cancelled, so the way to stop an approved one is to keep the allowance below its total.
+
+<Warning>
+  Once a proposal has enough approvals, **anyone** can execute it as soon as the allowance covers it. A large standing allowance to Orbit makes every approved proposal payable at once. Approve the exact total, just before you pay.
+</Warning>
+
+## Collect signatures off-chain
+
+Approving on-chain costs each approver a transaction. With `propose_batch_disburse_multisig` and `batch_disburse_multisig`, approvers sign a message instead, and one account submits all the signatures. The proposal gets a last valid ledger too. See [the message format](/contracts/payroll-proposals#batch_disburse_multisig).
+
+## Dashboard and API
+
+The dashboard's **Multi-sig** view and the Merchant API solve a related but different problem: a treasury that is itself a **Stellar multisig account**.
+
+| | Contract proposals | Dashboard Multi-sig view |
+|---|---|---|
+| Who approves | Addresses listed in the proposal | Signers of the treasury's Stellar account |
+| Rule | Number of approvals | Signer weights against the account's high threshold |
+| What is approved | A list of payments | One prepared transaction of any kind |
+| Where approvals live | On-chain | In the backend (`/multisig/proposals`), checked against the account's signers |
+
+The two can be combined: a multisig treasury can be the sender of a proposal.
+
+`POST /signing-sessions` is a simpler store for passing a transaction between signers. It counts the signatures it receives but does not check them, so do not rely on its `ready` status as proof of approval.

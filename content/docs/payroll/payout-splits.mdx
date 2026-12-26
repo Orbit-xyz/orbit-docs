@@ -1,0 +1,121 @@
+---
+title: "Payout splits"
+description: "Share each subscription payment with partners or co-founders automatically."
+---
+
+A payout split sends a percentage of every subscription payment to another wallet. The customer pays the merchant as usual. The Merchant API then forwards each share from the merchant's wallet.
+
+```mermaid
+sequenceDiagram
+  participant C as Customer
+  participant M as Merchant wallet
+  participant O as Orbit API relayer
+  participant P as Partner
+  C->>M: pull_funds, 100 USDC
+  O->>M: transfer_from, using the merchant's allowance
+  M-->>P: 20 USDC (2000 basis points)
+  Note over M: 80 USDC stays with the merchant
+```
+
+<Warning>
+  The merchant must `approve` the server's relayer account on the token first. Without that allowance, every share fails.
+</Warning>
+
+## Add a recipient
+
+<Endpoint method="POST" path="/payout-splits" />
+
+Needs the `owner` role, like every change on this page.
+
+<ParamField body="recipient_wallet" type="string" required>
+  Stellar public key (`G...`). Each wallet can have one split.
+</ParamField>
+
+<ParamField body="percentage_basis_points" type="integer" required>
+  The share, from 1 to 10000. `100` is 1%, and `2000` is 20%.
+</ParamField>
+
+<ParamField body="label" type="string">
+  Up to 255 characters.
+</ParamField>
+
+<ParamField body="is_active" type="boolean">
+  Default `true`.
+</ParamField>
+
+```bash
+curl -X POST http://localhost:3001/payout-splits \
+  -H "Authorization: Bearer orb_test_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "recipient_wallet": "GBXQ...A8S", "percentage_basis_points": 2000, "label": "Partner" }'
+```
+
+Returns `201` with `{ "message": "Payout split created", "payout_split": { ... } }`.
+
+### Rules
+
+- At most 20 active splits, adding up to at most `10000`.
+- The merchant keeps whatever is not assigned.
+- Shares are rounded down to a whole raw unit. If the splits add up to exactly `10000`, the leftover units go to the largest share.
+
+For a payment of `290000005` raw units with splits of 20% and 5%, the partners get `58000001` and `14500000`, and the merchant keeps `217500004`.
+
+## List and change
+
+<Endpoint method="GET" path="/payout-splits" />
+
+Returns `{ "payout_splits": [...] }`, oldest first, including inactive ones. The `viewer` role is enough.
+
+<Endpoint method="PATCH" path="/payout-splits/{id}" />
+
+Send any of `percentage_basis_points`, `label` and `is_active`. The wallet cannot be changed.
+
+<Endpoint method="DELETE" path="/payout-splits/{id}" />
+
+Turns the split off and keeps the row. To use the same wallet again, `PATCH` it with `is_active: true`, because creating it again returns `409`.
+
+## Follow the payouts
+
+<Endpoint method="GET" path="/payout-distributions" />
+
+One row per recipient and payment, newest first. `limit` is 100 by default and 500 at most. The `viewer` role is enough.
+
+| `status` | Meaning |
+|---|---|
+| `pending` | Not sent yet |
+| `submitted` | Sent, not confirmed |
+| `settled` | Paid |
+| `failed` | The transfer failed. Tried up to 5 times |
+| `skipped` | Not sent, because the contract already split the payment |
+
+When the shares of a payment are paid, you get a [`payout.split.settled`](/api-reference/webhooks#events) webhook.
+
+<Endpoint method="POST" path="/payout-distributions/reconcile" />
+
+Checks submitted payouts and retries failed ones now. Needs the `admin` role. The server also does this every 5 minutes. Returns the counts `{ "checked": 3, "updated": 2, "retried": 1 }`. All zeros can also mean that the server has no relayer key configured.
+
+## Errors
+
+| Status | When |
+|---|---|
+| `400` | A field is missing, has the wrong format, or is unknown |
+| `404` | No such split, or `DELETE` on one that is already off |
+| `409` | `This recipient already has a payout split` |
+| `422` | The splits together break a rule, for example more than 100% |
+
+## API splits or on-chain splits?
+
+The contract can also split a payment itself, with `set_revenue_splits`.
+
+| | API payout splits | On-chain `set_revenue_splits` |
+|---|---|---|
+| When partners are paid | In a later transaction | In the pull itself |
+| Partners have to trust | The merchant and the server | Only the contract |
+| Total | Up to 100%, the merchant keeps the rest | Must be exactly `10000`, so list the merchant too |
+| Recipients | Up to 20 | 1 to 10 |
+| Rule broken | HTTP `422` | [`319` or `320`](/contracts/errors#orbitcontracterror) |
+| Available | Now, if you host the API | Preview, not on the testnet deployment |
+
+If a merchant has both, the on-chain split wins and the API marks its payouts `skipped`. [Escrowed pulls](/concepts/disputes-and-escrow) are not split on-chain.
+
+Checked against [`payout-splits.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/payout-splits.js) at `3905bcc`.

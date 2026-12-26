@@ -71,7 +71,7 @@ test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test('the page does not scroll sideways', async ({ page }) => {
-    for (const path of ['/', '/contracts/coverage', '/api-reference/coverage', '/contracts/sdk']) {
+    for (const path of ['/', '/contracts/coverage', '/api-reference/coverage', '/contracts/sdk', '/contracts/pull-escrow', '/api-reference/webhooks']) {
       await page.goto(path);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

@@ -70,6 +70,7 @@ Returned by `create_vault_delegated` and `batch_create_vaults_delegated`.
 |---|---|---|---|
 | `amount_per_interval must be positive` | `create_vault` and vault creation entrypoints | `amount_per_interval <= 0` | Pass an amount greater than zero, in raw token units |
 | `interval_seconds must be greater than zero` | `create_vault`, trial/grace and metered creation entrypoints | `interval_seconds == 0` | Pass an interval of at least 1 second |
+| `Vault already exists` | `create_vault` and vault creation entrypoints | The pair already has a vault. The testnet deployment replaces the vault instead | Cancel it first, or use `update_vault_terms` |
 | `grace_period_seconds must be greater than zero` | `create_vault_with_grace_period` | Grace duration is zero | Pass a positive duration in seconds |
 | `trial_duration_seconds must be greater than zero` | `create_vault_with_trial` | Trial duration is zero | Pass a positive duration in seconds |
 | `Trial end overflow` | `create_vault_with_trial` | Adding the trial duration to the ledger timestamp exceeds `u64` | Use a shorter trial duration |
@@ -79,7 +80,7 @@ Returned by `create_vault_delegated` and `batch_create_vaults_delegated`.
 | `Pull already settled in this billing cycle` | `pull_funds` | The current billing cycle was already pulled. Can also follow an `update_vault_terms` call that lengthened the interval | Retry in the next cycle. See [`update_vault_terms`](/contracts/update-vault-terms#when-the-next-pull-is-allowed) |
 | `Due date overflow` | `pull_funds`, `record_failed_pull` | `last_pull_timestamp + interval_seconds` exceeds `u64` | Use a realistic interval and timestamp |
 | `Grace period overflow` | `pull_funds`, `record_failed_pull` | Adding the grace duration to the due timestamp exceeds `u64` | Use a shorter grace period |
-| `Vault is defaulted` | `pull_funds` | The vault's `payment_status` is defaulted. `resume_vault` does not clear it | Subscriber runs `create_vault` again |
+| `Vault is defaulted` | `pull_funds` | The vault's `payment_status` is defaulted. `resume_vault` does not clear it | Subscriber runs `cancel_vault`, then `create_vault` |
 | `new_amount must be positive` | `update_vault_terms` | `new_amount <= 0` | Pass an amount greater than zero, in raw token units |
 | `new_interval_seconds must be greater than zero` | `update_vault_terms` | `new_interval_seconds == 0` | Pass an interval of at least 1 second |
 | `refund_amount must be positive` | `refund_subscriber` | `refund_amount <= 0` | Pass an amount greater than zero, in raw token units |
@@ -100,6 +101,17 @@ Returned by `create_vault_delegated` and `batch_create_vaults_delegated`.
 | `Error(Contract, #10)`: balance error (SAC) | `pull_funds`, `pull_metered_funds`, `batch_disburse`, `refund_subscriber` | Source lacks tokens | Fund the wallet |
 | Trustline error (SAC) | `pull_funds`, `pull_metered_funds`, `batch_disburse`, `refund_subscriber` | Receiving `G...` account has no trustline | Add a trustline for the asset |
 | Arithmetic overflow | `pull_funds` | `last_pull + interval` overflows `u64` | Use a realistic `interval_seconds` |
+
+### Escrow and payroll messages
+
+These functions have their own tables, with the cause of every message:
+
+| Feature | Functions | Messages |
+|---|---|---|
+| Pull escrow | `configure_escrow`, `raise_dispute`, `resolve_pull_dispute`, `claim_escrow_funds`, `claim_expired_dispute` | [Pull escrow errors](/contracts/pull-escrow#errors) |
+| Payroll proposals | The propose, approve and execute functions, `batch_disburse_multisig`, `batch_disburse_delegated` | [Payroll proposal errors](/contracts/payroll-proposals#errors) |
+| Payroll escrow | `create_payroll_escrow`, `claim_payroll_escrow`, `reclaim_unclaimed_payroll`, `cancel_batch_payroll` | [Payroll escrow errors](/contracts/payroll-escrow#errors) |
+| Merkle payroll | `create_merkle_payroll`, `claim_merkle_payroll`, `reclaim_merkle_payroll` | [Merkle payroll errors](/contracts/merkle-payroll#errors) |
 
 ## Catch errors before signing
 

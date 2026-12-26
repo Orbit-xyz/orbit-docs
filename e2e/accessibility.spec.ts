@@ -14,6 +14,10 @@ const pages = [
   '/api-reference/payment-links',
   '/api-reference/webhooks',
   '/payroll/merkle-payroll',
+  '/payroll/multisig-payroll',
+  '/concepts/disputes-and-escrow',
+  '/subscriptions/dunning',
+  '/api-reference/analytics',
   '/subscriptions/billing-cycles',
   '/checkout/widget',
 ];

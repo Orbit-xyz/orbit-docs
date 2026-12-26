@@ -43,7 +43,7 @@ pub struct VaultData {
 | `token` | SEP-41 token the vault is billed in |
 | `amount_per_interval` | Raw units pulled each cycle. `290000000` = 29 USDC |
 | `interval_seconds` | Minimum ledger-time gap between pulls |
-| `last_pull_timestamp` | Ledger timestamp of the last successful pull. `0` until the first pull, and again after `create_vault` is re-run for the pair |
+| `last_pull_timestamp` | Ledger timestamp of the last successful pull. `0` until the first pull, and again in a new vault for the pair |
 
 ## Effects
 

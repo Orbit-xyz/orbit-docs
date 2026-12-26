@@ -1,0 +1,118 @@
+---
+title: "Merkle payroll"
+description: "Fund one payroll for many recipients, who each claim their share with a proof."
+entrypoints:
+  - create_merkle_payroll
+  - claim_merkle_payroll
+  - reclaim_merkle_payroll
+  - get_merkle_payroll
+  - is_merkle_leaf_claimed
+---
+
+The contract stores a 32-byte root instead of the recipient list. To build the root and the proofs, use the [Merkle payroll guide](/payroll/merkle-payroll).
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+## create_merkle_payroll
+
+```rust
+pub fn create_merkle_payroll(env: Env, sender: Address, token: Address, merkle_root: BytesN<32>, total_amount: i128, duration_seconds: u64) -> u64
+```
+
+**Auth:** `sender.require_auth()`. The sender must have approved Orbit for `total_amount` on the token.
+
+<ParamField path="sender" type="Address" required>
+  Pays the deposit. Must sign.
+</ParamField>
+
+<ParamField path="token" type="Address" required>
+  SEP-41 token to pay in.
+</ParamField>
+
+<ParamField path="merkle_root" type="BytesN<32>" required>
+  Root of the payment tree.
+</ParamField>
+
+<ParamField path="total_amount" type="i128" required>
+  Sum of all payments, in raw units. The contract takes all of it now. It cannot check that this matches the tree.
+</ParamField>
+
+<ParamField path="duration_seconds" type="u64" required>
+  How long claims stay open. The deadline is the ledger time plus this. At least 1.
+</ParamField>
+
+Returns the claim id, counting up from `0`. Publishes [`merkle_payroll_created`](/contracts/events#merkle_payroll_created).
+
+<Warning>
+  If `total_amount` is lower than the sum of the tree, the last recipients to claim are refused.
+</Warning>
+
+## claim_merkle_payroll
+
+```rust
+pub fn claim_merkle_payroll(env: Env, claim_id: u64, recipient: Address, amount: i128, proof: Vec<BytesN<32>>)
+```
+
+**Auth:** none. Anyone can submit a claim and pay the network fee, because the money only goes to `recipient`.
+
+The proof holds the sibling hashes from the leaf up to the root. A payroll with one payment has an empty proof. Publishes [`merkle_payroll_claimed`](/contracts/events#merkle_payroll_claimed).
+
+## reclaim_merkle_payroll
+
+```rust
+pub fn reclaim_merkle_payroll(env: Env, sender: Address, claim_id: u64) -> i128
+```
+
+**Auth:** `sender.require_auth()`
+
+Returns what nobody claimed, once the ledger time is past the deadline. Works once. There is no way to cancel earlier. Publishes [`merkle_payroll_reclaimed`](/contracts/events#merkle_payroll_reclaimed) and returns the amount.
+
+## get_merkle_payroll
+
+```rust
+pub fn get_merkle_payroll(env: Env, claim_id: u64) -> Option<MerklePayrollData>
+```
+
+**Auth:** none. Read-only.
+
+```rust
+pub struct MerklePayrollData {
+    pub sender: Address,
+    pub token: Address,
+    pub merkle_root: BytesN<32>,
+    pub total_deposited: i128,
+    pub claimed_amount: i128,       // set to total_deposited by a reclaim
+    pub expiration_timestamp: u64,
+}
+```
+
+## is_merkle_leaf_claimed
+
+```rust
+pub fn is_merkle_leaf_claimed(env: Env, claim_id: u64, recipient: Address, amount: i128) -> bool
+```
+
+**Auth:** none. Read-only. `false` also means "no such payment" or "no such payroll", so check the proof too.
+
+## Errors
+
+| Message | Entrypoint | Cause |
+|---|---|---|
+| `amount must be positive` | Create, claim | Amount is zero or negative |
+| `duration must be positive` | Create | `duration_seconds` is 0 |
+| `expiration overflow` | Create | The deadline does not fit in `u64` |
+| `Error(Contract, #9)` or `#10` (SAC) | Create | The sender's allowance or balance is too low |
+| `Merkle payroll does not exist` | Claim, reclaim | Unknown id |
+| `Claim window has expired` | Claim | Past the deadline |
+| `Invalid Merkle proof` | Claim | Wrong recipient, amount or proof for this root |
+| `Leaf already claimed` | Claim | This payment was already made |
+| `amount exceeds unclaimed balance` | Claim | `total_amount` was too low for the tree |
+| `Not the payroll sender` | Reclaim | The signer did not create it |
+| `Expiration timestamp has not passed` | Reclaim | Claims are still open |
+| `No unclaimed balance to reclaim` | Reclaim | Everything was claimed or already reclaimed |
+
+These are string panics, not the typed codes `300` and `301`, which belong to Merkle rewards. Callers do not receive the messages. See [contract errors](/contracts/errors#panic-messages).
+
+Checked against [`lib.rs` at `3905bcc`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L5239-L5407).

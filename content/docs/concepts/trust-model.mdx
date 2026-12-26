@@ -5,6 +5,19 @@ description: "What each party has to trust, and what the contract guarantees."
 
 Orbit is designed so that the trust each party needs is small and written down.
 
+<Warning>
+  The answer depends on the version. The testnet deployment `CAZBZBUW...CDYQNG` has three functions, holds no money and has no admin. The source on `main` adds features that **do** hold money, and an admin who can pause and upgrade the contract. This page says which is which.
+</Warning>
+
+| | Testnet deployment | Source on `main` |
+|---|---|---|
+| Holds user funds | Never | For [escrowed pulls](/concepts/disputes-and-escrow), streams, payroll escrow, Merkle payroll and the other features [listed here](/contracts/overview#token-model) |
+| Admin | None | One address. See [What the admin can do](#what-the-admin-can-do) |
+| Pause | None | The admin can stop `pull_funds`, `batch_disburse` and two more functions |
+| Fee | None | Up to 10% of `batch_disburse` payouts, set by the admin. Off by default |
+| Code changes | Not possible | The admin can replace the code |
+| Refunds | Only if the merchant sends one | The same, or an arbitrator's decision on an escrowed pull |
+
 <AccordionGroup>
   <Accordion title="Subscribers trust the token allowance, not the merchant" icon="user-shield">
     The most a merchant can ever take is `min(allowance, balance)`. The allowance is set by the subscriber, expires at `live_until_ledger`, and can be set to zero at any time.
@@ -15,11 +28,15 @@ Orbit is designed so that the trust each party needs is small and written down.
   </Accordion>
 
   <Accordion title="Merchants trust the ledger for settlement" icon="landmark">
-    A successful `pull_funds` means the tokens are already in the merchant's wallet. There is no off-chain settlement step and no chargeback.
+    A successful `pull_funds` means the tokens are already in the merchant's wallet. There is no off-chain settlement step and no chargeback. The exception, on `main`, is a vault with an [escrow policy](/concepts/disputes-and-escrow): the contract holds the payment until the window closes, and an arbitrator can send some or all of it back.
   </Accordion>
 
-  <Accordion title="Nobody trusts an Orbit operator" icon="key">
-    The contract has no admin, no pause switch, no fee and no upgrade key. The Merchant API is a convenience layer that submits transactions signed by the merchant. It never holds user funds.
+  <Accordion title="Escrow users trust their arbitrator" icon="scale">
+    The arbitrator can split a disputed pull any way they like, but only between the subscriber and the merchant. They cannot take it, and they cannot touch a pull nobody disputed.
+  </Accordion>
+
+  <Accordion title="Do users trust an Orbit operator?" icon="key">
+    On the testnet deployment, no: it has no admin, no pause switch, no fee and no upgrade key. On `main`, yes: the protocol admin can replace the contract's code, so users trust that key. The Merchant API never holds user funds. It prepares transactions for the merchant to sign.
   </Accordion>
 </AccordionGroup>
 
@@ -31,13 +48,31 @@ Orbit is designed so that the trust each party needs is small and written down.
 | `pull_funds` | `merchant` | Only the merchant named in the vault key can pull |
 | `batch_disburse` | `sender` | Only the sender can spend their own allowance |
 
+| `configure_escrow` | `user` and `merchant` | Neither side can choose the arbitrator alone |
+| `raise_dispute` | `user` | Only the subscriber can freeze a payment |
+| `resolve_pull_dispute` | The hold's arbitrator | Nobody else can divide the money |
+| `claim_escrow_funds` | `merchant` | Only the merchant can collect, and only after the window |
+
+The first three rows are on testnet. The others are preview.
+
+## What the admin can do
+
+This applies to `main` only.
+
+- **Upgrade the code.** `upgrade` takes effect at once, with no delay and no vote. An upgrade could change any rule on this page, including who can move held funds.
+- **Pause.** This stops `pull_funds`, `batch_disburse`, `batch_disburse_multisig` and `deploy_idle_capital`. Other functions keep working, including claims of money the contract holds. After 7 days of pause, a subscriber can take back their undisputed held pulls with `reclaim_paused_vault`.
+- **Set the protocol fee**, up to 10%. It is taken out of each `batch_disburse` payout.
+- **Invest idle balances** with the yield functions. The contract keeps a running total of what it owes users, and that money cannot be deployed.
+
+The admin has no function to take a user's money or to pull from a vault. On a new deployment, the first account to call an admin function becomes the admin.
+
 ## Guarantees
 
 [`create_vault`](/contracts/create-vault) requires `amount_per_interval > 0` and `interval_seconds > 0`. Both checks run before storage is written, so invalid billing terms leave any existing vault unchanged.
 
 <Columns cols={2}>
-  <Card title="Non-custodial" icon="wallet">
-    Orbit is only the spender. The contract never holds a token balance.
+  <Card title="Direct payment by default" icon="wallet">
+    For plain vaults and `batch_disburse`, Orbit is only the spender. Tokens go from payer to recipient and never sit in the contract.
   </Card>
   <Card title="Atomic" icon="atom">
     A failed transfer reverts the whole invocation, including any earlier batch transfers and the cadence update.
@@ -56,6 +91,7 @@ Orbit is designed so that the trust each party needs is small and written down.
   The contract is an MVP and has not been audited.
 </Warning>
 
-- Re-running `create_vault` resets the cadence, so the merchant can pull again immediately. Clients should warn the subscriber before they re-subscribe.
+- On testnet, running `create_vault` again for the same merchant replaces the vault and resets the cadence, so the merchant can pull again immediately. Warn the subscriber first. On `main` the call is refused until the old vault is cancelled.
+- On `main`, an escrow policy applies only to `pull_funds`. See [what escrow does not cover](/concepts/disputes-and-escrow#what-escrow-does-not-cover).
 - [Events](/contracts/events) are only published on success. A failed pull leaves no Orbit event, so track failures from the transaction result.
-- Errors are string panics, not typed error codes. See [Contract errors](/contracts/errors).
+- Many checks are string panics that callers cannot read. On testnet all of them are. On `main` the newer checks return typed codes. See [Contract errors](/contracts/errors).

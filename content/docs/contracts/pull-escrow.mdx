@@ -1,0 +1,170 @@
+---
+title: "Pull escrow and disputes"
+description: "Hold each pull in the contract for a window, so the subscriber can dispute it before the merchant is paid."
+entrypoints:
+  - configure_escrow
+  - get_escrow
+  - raise_dispute
+  - resolve_pull_dispute
+  - claim_escrow_funds
+  - claim_expired_dispute
+---
+
+By default `pull_funds` pays the merchant at once. When both parties agree to an escrow policy, each pull waits in the contract instead. For the whole flow with a diagram, read [Disputes and escrow](/concepts/disputes-and-escrow).
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+## configure_escrow
+
+```rust
+pub fn configure_escrow(env: Env, user: Address, merchant: Address, arbitrator: Address, escrow_window_seconds: u64, dispute_timeout_ledgers: u32)
+```
+
+**Auth:** `user.require_auth()` and `merchant.require_auth()`. Both must sign, so neither side can pick the arbitrator alone.
+
+<ParamField path="user" type="Address" required>
+  The subscriber. Must sign.
+</ParamField>
+
+<ParamField path="merchant" type="Address" required>
+  The merchant the vault pays. Must sign.
+</ParamField>
+
+<ParamField path="arbitrator" type="Address" required>
+  The only address that can divide a disputed payment. It does not sign here.
+</ParamField>
+
+<ParamField path="escrow_window_seconds" type="u64" required>
+  How long each pull is held, and so how long the subscriber has to dispute it. At least 1.
+</ParamField>
+
+<ParamField path="dispute_timeout_ledgers" type="u32" required>
+  How long the arbitrator has to decide, in ledgers of about 5 seconds. At least 1. One day is about `17280`.
+</ParamField>
+
+<Warning>
+  The policy applies to `pull_funds` only. See [what escrow does not cover](/concepts/disputes-and-escrow#what-escrow-does-not-cover).
+</Warning>
+
+A vault must already exist for the pair. The policy applies to later pulls. Calling it again replaces the policy, but pulls already held keep the arbitrator, window and timeout they started with. It publishes no event.
+
+The policy is deleted when the vault is cancelled or moved by vault recovery. A new vault for the same pair starts without one.
+
+## get_escrow
+
+```rust
+pub fn get_escrow(env: Env, pull_id: u64) -> Option<EscrowHold>
+```
+
+**Auth:** none. Read-only. Returns `None` once the hold is paid out.
+
+```rust
+pub struct EscrowHold {
+    pub user: Address,
+    pub merchant: Address,
+    pub token: Address,
+    pub amount: i128,
+    pub release_at: u64,
+    pub arbitrator: Address,
+    pub disputed: bool,
+    pub dispute_started_ledger: u32,
+    pub dispute_timeout_ledgers: u32,
+}
+```
+
+`pull_id` counts up from `0` across the whole contract, not per vault. Read it from the [`escrow_held`](/contracts/events#escrow_held) event of the pull.
+
+## raise_dispute
+
+```rust
+pub fn raise_dispute(env: Env, user: Address, merchant: Address, pull_id: u64)
+```
+
+**Auth:** `user.require_auth()`. Only the subscriber can dispute.
+
+Allowed while the ledger time is before `release_at`. It freezes the hold and starts the arbitrator's timeout. A dispute cannot be withdrawn, and it publishes no event.
+
+## resolve_pull_dispute
+
+```rust
+pub fn resolve_pull_dispute(env: Env, arbitrator: Address, pull_id: u64, refund_percentage: u32)
+```
+
+**Auth:** `arbitrator.require_auth()`. Must be the arbitrator stored on the hold.
+
+<ParamField path="refund_percentage" type="u32" required>
+  Whole percent of the payment that goes back to the subscriber, from `0` to `100`. The merchant gets the rest.
+</ParamField>
+
+The refund is rounded down, so any leftover unit goes to the merchant. The hold is deleted, and it publishes no Orbit event. Read the token's `transfer` events to see the payout.
+
+<Note>
+  `resolve_dispute` is a different function. It settles [milestone escrows](/contracts/coverage), not pulls.
+</Note>
+
+## claim_escrow_funds
+
+```rust
+pub fn claim_escrow_funds(env: Env, merchant: Address, pull_id: u64)
+```
+
+**Auth:** `merchant.require_auth()`
+
+Pays the merchant in full once the ledger time reaches `release_at`, if there is no dispute. Nothing is sent automatically: the merchant has to claim each pull. It publishes no Orbit event.
+
+## claim_expired_dispute
+
+```rust
+pub fn claim_expired_dispute(env: Env, escrow_id: u64, caller: Address)
+```
+
+**Auth:** `caller.require_auth()`. The caller must be the subscriber or the merchant of the hold.
+
+Allowed once `dispute_timeout_ledgers` have passed since the dispute. The arbitrator can no longer decide from that ledger on. `escrow_id` is the same number as `pull_id`.
+
+<Warning>
+  The **whole** amount goes to whichever party calls first. If the arbitrator stays silent, the subscriber and the merchant race for it. Choose a timeout the arbitrator can keep, and watch for it to pass.
+</Warning>
+
+It publishes [`esc_tout`](/contracts/events#esc_tout).
+
+## Errors
+
+| Message | Entrypoint | Cause |
+|---|---|---|
+| `Escrow window must be positive` | `configure_escrow` | `escrow_window_seconds` is 0 |
+| `Dispute timeout must be positive` | `configure_escrow` | `dispute_timeout_ledgers` is 0 |
+| `Vault does not exist` | `configure_escrow` | No vault for this pair |
+| `Escrow does not exist` | All except `configure_escrow` and `get_escrow` | Unknown `pull_id`, or the hold was already paid out |
+| `Wrong escrow parties` | `raise_dispute` | The hold belongs to another user or merchant |
+| `Dispute window closed` | `raise_dispute` | The ledger time is at or past `release_at` |
+| `Already disputed` | `raise_dispute` | The hold is already in dispute |
+| `Invalid refund percentage` | `resolve_pull_dispute` | `refund_percentage` is above 100 |
+| `Escrow is not disputed` | `resolve_pull_dispute`, `claim_expired_dispute` | No dispute was raised |
+| `Unauthorized arbitrator` | `resolve_pull_dispute` | The signer is not the arbitrator on the hold |
+| `Dispute timeout elapsed` | `resolve_pull_dispute` | The arbitrator was too late |
+| `Wrong escrow merchant` | `claim_escrow_funds` | The hold belongs to another merchant |
+| `Escrow disputed` | `claim_escrow_funds` | The subscriber disputed the pull |
+| `Escrow window still open` | `claim_escrow_funds` | The ledger time is before `release_at` |
+| `Unauthorized escrow claimant` | `claim_expired_dispute` | The caller is neither party |
+| `Dispute timeout has not elapsed` | `claim_expired_dispute` | The arbitrator still has time |
+
+Callers do not receive these messages. See [contract errors](/contracts/errors#panic-messages).
+
+## Example
+
+```bash
+# Hold each pull for 3 days, and give the arbitrator 7 days to decide.
+# --source signs for one party. The other signs its auth entry separately.
+stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
+  configure_escrow --user $USER --merchant $MERCHANT --arbitrator $ARBITRATOR \
+  --escrow_window_seconds 259200 --dispute_timeout_ledgers 120960
+
+# Refund a quarter of pull 0
+stellar contract invoke --id $ORBIT --source arbitrator --network testnet -- \
+  resolve_pull_dispute --arbitrator $ARBITRATOR --pull_id 0 --refund_percentage 25
+```
+
+Checked against [`lib.rs` at `3905bcc`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L2955-L3115).

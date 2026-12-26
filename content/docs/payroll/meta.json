@@ -1,1 +1,1 @@
-{ "pages": ["batch-payroll", "merkle-payroll"] }
+{ "pages": ["batch-payroll", "multisig-payroll", "merkle-payroll", "payout-splits", "payroll-streams"] }

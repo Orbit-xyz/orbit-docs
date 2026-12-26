@@ -21,7 +21,7 @@ This entrypoint uses the contract's default three-day grace period for missed re
 last_pull_timestamp + interval_seconds
 ```
 
-The merchant reports a failed or missed due pull with `record_failed_pull(user, merchant)`. The merchant must sign this call. Once the due time has passed, it changes `payment_status` to `1` (grace period), or to `2` (defaulted) if the grace deadline has already passed. A successful `pull_funds` during grace settles the payment and returns the status to `0` (active). Once defaulted, pulls fail with `Vault is defaulted`; the subscriber must create the vault again.
+The merchant reports a failed or missed due pull with `record_failed_pull(user, merchant)`. The merchant must sign this call. Once the due time has passed, it changes `payment_status` to `1` (grace period), or to `2` (defaulted) if the grace deadline has already passed. A successful `pull_funds` during grace settles the payment and returns the status to `0` (active). Once defaulted, pulls fail with `Vault is defaulted`; the subscriber must cancel the vault and create a new one.
 
 The contract does not run a timer or call `record_failed_pull` automatically. The merchant's billing process must report failed pulls. A `pull_funds` call made while the vault is in grace also changes the status to defaulted once the grace deadline is reached.
 

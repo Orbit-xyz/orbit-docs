@@ -11,7 +11,7 @@ description: "A no_std Soroban contract for recurring billing, payroll and escro
 | Testnet ID | [`CAZBZBUWBSQYK2RZ6WHMXVDLIQHSU5WD7ANZYL6HLNSCRUOTNYCDYQNG`](https://stellar.expert/explorer/testnet/contract/CAZBZBUWBSQYK2RZ6WHMXVDLIQHSU5WD7ANZYL6HLNSCRUOTNYCDYQNG) |
 | Entrypoints | 150 on `main`, grouped [below](#all-entrypoints). See which have a reference page in [Coverage](/contracts/coverage) |
 | Admin | One protocol admin. See [Protocol admin](#protocol-admin) |
-| Errors | Typed codes `300` to `320` plus string panics. See [Errors](/contracts/errors) |
+| Errors | Typed codes `300` to `326` plus string panics. See [Errors](/contracts/errors) |
 | Events | `vault_created`, `funds_pulled`, `batch_disbursed`, `vault_cancelled` and many feature events. See [Events](/contracts/events) |
 
 <Warning>
@@ -138,6 +138,8 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
   <Accordion title="Pull escrow and disputes (6)">
     Hold pulled funds for an escrow window so the subscriber can raise a dispute for an arbitrator to resolve.
 
+    Reference page: [Pull escrow and disputes](/contracts/pull-escrow).
+
     `configure_escrow`, `raise_dispute`, `resolve_pull_dispute`, `claim_escrow_funds`, `claim_expired_dispute`, `get_escrow`
   </Accordion>
 
@@ -149,6 +151,8 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
 
   <Accordion title="Payroll (18)">
     Atomic batch payouts, delegated and multi-sig proposals, claimable payroll escrow and Merkle payroll for large recipient lists.
+
+    Reference pages: [`batch_disburse`](/contracts/batch-disburse), [Payroll proposals](/contracts/payroll-proposals), [Payroll escrow](/contracts/payroll-escrow) and [Merkle payroll](/contracts/merkle-payroll).
 
     `batch_disburse`, `batch_disburse_delegated`, `propose_batch_disburse`, `approve_payroll_proposal`, `execute_payroll_proposal`, `get_payroll_proposal`, `propose_batch_disburse_multisig`, `batch_disburse_multisig`, `create_payroll_escrow`, `claim_payroll_escrow`, `reclaim_unclaimed_payroll`, `cancel_batch_payroll`, `get_payroll_escrow`, `create_merkle_payroll`, `claim_merkle_payroll`, `reclaim_merkle_payroll`, `get_merkle_payroll`, `is_merkle_leaf_claimed`
   </Accordion>
@@ -194,9 +198,10 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
 
 The contract has one protocol admin, stored in persistent storage.
 
-- **Bootstrap.** On a fresh deployment with no admin, the first account to call `set_admin`, `upgrade`, `pause` or `unpause` becomes the admin. `scripts/deploy.sh` calls `set_admin` right after deploying, so run it in the same script and do not leave a new deployment without an admin.
+- **Bootstrap.** On a fresh deployment with no admin, the first account to call `set_admin`, `upgrade`, `pause`, `unpause` or `set_protocol_fee` becomes the admin. `scripts/deploy.sh` calls `set_admin` right after deploying, so run it in the same script and do not leave a new deployment without an admin.
 - **Transfer.** `propose_admin` by the current admin, then `claim_admin` by the new one. Two steps, so a typo cannot hand the contract to the wrong address.
-- **Powers.** Upgrade the WASM, pause and unpause every fund-moving entrypoint, set the protocol fee (at most 10%, `1_000` basis points) and queue timelocked parameter updates.
+- **Powers.** Upgrade the WASM at once, with no delay. Set the protocol fee on `batch_disburse` (at most 10%, `1_000` basis points). Manage the yield strategy. Queue timelocked parameter updates, which today only publish events and change no setting.
+- **Pause.** Stops `pull_funds`, `batch_disburse`, `batch_disburse_delegated`, `batch_disburse_multisig` and `deploy_idle_capital`. Other functions keep working.
 - **Pause escape hatch.** If the protocol stays paused for more than 7 days, a subscriber can call `reclaim_paused_vault` to cancel their vault without the admin or the merchant.
 
 ## Types
@@ -237,6 +242,7 @@ pub struct VaultData {
 pub struct PaymentSplit {
     pub recipient: Address,
     pub amount: i128,
+    pub token: Address,               // not on the testnet deployment
 }
 ```
 

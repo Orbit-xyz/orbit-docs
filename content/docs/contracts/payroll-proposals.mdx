@@ -1,0 +1,180 @@
+---
+title: "Payroll proposals"
+description: "Batch payouts that need several approvals, given on-chain or as collected signatures."
+entrypoints:
+  - propose_batch_disburse
+  - approve_payroll_proposal
+  - execute_payroll_proposal
+  - get_payroll_proposal
+  - propose_batch_disburse_multisig
+  - batch_disburse_multisig
+  - batch_disburse_delegated
+---
+
+A proposal stores a payroll until enough approvers agree to it. For a walkthrough, see [Multi-sig payroll](/payroll/multisig-payroll).
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+## propose_batch_disburse
+
+```rust
+pub fn propose_batch_disburse(env: Env, sender: Address, token: Address, splits: Vec<PaymentSplit>, required_approvals: u32, approvers: Vec<Address>) -> u64
+```
+
+**Auth:** `sender.require_auth()`
+
+<ParamField path="sender" type="Address" required>
+  The treasury that pays. Must sign.
+</ParamField>
+
+<ParamField path="token" type="Address" required>
+  Only reported in events. Each payment uses the `token` inside its own split.
+</ParamField>
+
+<ParamField path="splits" type="Vec<PaymentSplit>" required>
+  List of `{ recipient, amount, token }`. Cannot be edited later.
+</ParamField>
+
+<ParamField path="required_approvals" type="u32" required>
+  From 1 to the number of approvers.
+</ParamField>
+
+<ParamField path="approvers" type="Vec<Address>" required>
+  1 to 20 different addresses. The sender may be one of them, but proposing does not count as approving.
+</ParamField>
+
+Returns the proposal id, counting up from `0`. It moves no tokens and does **not** check the sender's allowance or balance. Publishes [`payroll_proposed`](/contracts/events#payroll_proposed).
+
+## approve_payroll_proposal
+
+```rust
+pub fn approve_payroll_proposal(env: Env, approver: Address, proposal_id: u64)
+```
+
+**Auth:** `approver.require_auth()`
+
+Adds one approval. Each approver counts once, and an approval cannot be taken back. Publishes [`payroll_approved`](/contracts/events#payroll_approved).
+
+## execute_payroll_proposal
+
+```rust
+pub fn execute_payroll_proposal(env: Env, proposal_id: u64)
+```
+
+**Auth:** none. Anyone can execute a proposal that has enough approvals.
+
+Checks the sender's allowance for each token, then pays every split. If one transfer fails, everything reverts, the proposal stays open, and you can try again. A proposal pays at most once. Publishes [`payroll_executed`](/contracts/events#payroll_executed) and [`payroll_summary`](/contracts/events#payroll_summary).
+
+<Warning>
+  A proposal has no expiry and no cancel function. To stop an approved proposal, the sender must lower or revoke the token allowance. Unlike `batch_disburse`, execution is not blocked by the protocol pause, and it charges no protocol fee.
+</Warning>
+
+## get_payroll_proposal
+
+```rust
+pub fn get_payroll_proposal(env: Env, proposal_id: u64) -> Option<PayrollProposal>
+```
+
+**Auth:** none. Read-only. Returns `None` for an unknown id.
+
+```rust
+pub struct PayrollProposal {
+    pub id: u64,
+    pub sender: Address,
+    pub token: Address,
+    pub splits: Vec<PaymentSplit>,
+    pub approvers: Vec<Address>,
+    pub approvals: Vec<Address>,
+    pub required_approvals: u32,
+    pub executed: bool,
+}
+```
+
+## propose_batch_disburse_multisig
+
+```rust
+pub fn propose_batch_disburse_multisig(env: Env, sender: Address, token: Address, splits: Vec<PaymentSplit>, required_approvals: u32, approvers: Vec<Address>, expiration_ledger: u32) -> u64
+```
+
+**Auth:** `sender.require_auth()`
+
+The same as `propose_batch_disburse`, and it also stores a last valid ledger and the sender's current nonce, for approvals collected off-chain.
+
+<Warning>
+  `expiration_ledger` only limits `batch_disburse_multisig`. The same proposal can still be approved on-chain and run with `execute_payroll_proposal` after that ledger.
+</Warning>
+
+## batch_disburse_multisig
+
+```rust
+pub fn batch_disburse_multisig(env: Env, batch_id: u64, signatures: Vec<SignerSignature>)
+```
+
+**Auth:** none. The signatures are the approval, so any account can submit them and pay the network fee.
+
+<ParamField path="batch_id" type="u64" required>
+  The proposal id.
+</ParamField>
+
+<ParamField path="signatures" type="Vec<SignerSignature>" required>
+  At least `required_approvals` entries of `{ signer: Address, signature: BytesN<64> }`. Each signer must be a different approver and a `G...` account. One bad entry fails the whole call.
+</ParamField>
+
+Each approver signs this SHA-256 digest with their Ed25519 key:
+
+```text
+contract address (ScVal XDR)
+network id        (32 bytes)
+nonce             (u64, big-endian)
+"batch_disburse_multisig" (Symbol as ScVal XDR)
+batch_id          (u64 as ScVal XDR)
+sender            (ScVal XDR)
+token             (ScVal XDR)
+each split        (ScVal XDR, in order)
+expiration_ledger (as u64, big-endian)
+```
+
+The nonce is the sender's, from `get_user_nonce`. A proposal made with `propose_batch_disburse_multisig` only accepts signatures while the nonce is the one it was created with. Paying a batch raises the nonce, so pay one before you propose the next: the sender's other open proposals can then only be approved on-chain. Publishes `payroll_executed`, `payroll_summary` and [`batch_disbursed_multisig`](/contracts/events#batch_disbursed_multisig).
+
+## batch_disburse_delegated
+
+```rust
+pub fn batch_disburse_delegated(env: Env, sender: Address, token: Address, nonce: u64, deadline_ledger: u32, signature: Bytes, public_key: Bytes, splits: Vec<PaymentSplit>)
+```
+
+**Auth:** `sender.require_auth()`, through `batch_disburse`, **as well as** the Ed25519 signature.
+
+It checks the deadline, the nonce and the signature, then calls [`batch_disburse`](/contracts/batch-disburse), which asks for the sender's authorization again.
+
+<Warning>
+  The signature alone is not enough, so a relayer cannot submit this without the sender also signing a Soroban authorization. `public_key` is not compared with `sender` either. For a batch that only needs collected signatures, use `batch_disburse_multisig`.
+</Warning>
+
+## Errors
+
+| Message | Entrypoint | Cause |
+|---|---|---|
+| `splits must not be empty`, `split amount must be positive`, `Total amount overflow` | Both propose functions | Same checks as [`batch_disburse`](/contracts/batch-disburse) |
+| `approvers must not be empty` | Both propose functions | No approvers |
+| `too many approvers` | Both propose functions | More than 20 approvers |
+| `approvers must be distinct` | Both propose functions | An address is listed twice |
+| `required_approvals must be between 1 and the number of approvers` | Both propose functions | Threshold is 0 or cannot be reached |
+| `Proposal does not exist` | Approve, execute, `batch_disburse_multisig` | Unknown id |
+| `Proposal already executed` | Approve, execute, `batch_disburse_multisig` | The payroll was already paid |
+| `Address is not an approver for this proposal` | `approve_payroll_proposal` | The signer is not on the list |
+| `Approver has already approved this proposal` | `approve_payroll_proposal` | Second approval by the same address |
+| `Approval threshold not met` | `execute_payroll_proposal` | Not enough approvals yet |
+| `Insufficient allowance for payroll token` | Execute, `batch_disburse_multisig` | The sender's allowance to Orbit is below the total for a token |
+| `EmergencyPaused` (`309`) | `batch_disburse_multisig`, `batch_disburse_delegated` | The protocol is paused |
+| `deadline exceeded` | `batch_disburse_multisig`, `batch_disburse_delegated` | The ledger is past the limit |
+| `invalid nonce` | `batch_disburse_multisig`, `batch_disburse_delegated` | The sender's nonce changed |
+| `insufficient signatures` | `batch_disburse_multisig` | Fewer signatures than `required_approvals` |
+| `signer not authorized` | `batch_disburse_multisig` | A signer is not an approver |
+| `duplicate signer` | `batch_disburse_multisig` | A signer appears twice |
+| `User must be an account address` | `batch_disburse_multisig` | A signer is a contract, which has no Ed25519 key |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+Checked against [`lib.rs` at `3905bcc`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L4375-L4670).

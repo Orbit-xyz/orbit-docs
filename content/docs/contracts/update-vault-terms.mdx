@@ -96,10 +96,10 @@ Running [`create_vault`](/contracts/create-vault) for a pair that already has a 
 | Swap, escrow and recovery settings | Kept | Cleared |
 | Event | `vault_terms_updated` | `vault_created` |
 
-Use `update_vault_terms` for a plan change in the middle of a subscription. Use `create_vault` when the subscriber is starting over, for example with a different token.
+Use `update_vault_terms` for a plan change in the middle of a subscription. To start over, for example with a different token, the subscriber cancels the vault and then calls `create_vault`.
 
 <Warning>
-  Re-running `create_vault` right after a pull lets the merchant pull again at once, because `last_pull_timestamp` goes back to `0`. `update_vault_terms` does not have this effect.
+  A new vault lets the merchant pull again at once, even right after a pull, because `last_pull_timestamp` starts at `0`. `update_vault_terms` does not have this effect.
 </Warning>
 
 ### update_vault

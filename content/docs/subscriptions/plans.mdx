@@ -58,7 +58,9 @@ These are the fields of a backend plan.
 
 ## Changing a price
 
-Existing vaults keep the terms they were created with. To move a subscriber to a new price, they call `create_vault` again with the new amount. This resets the cadence, so schedule it right after a pull.
+Existing vaults keep the terms they were created with. To move a subscriber to a new price, they sign [`update_vault_terms`](/contracts/update-vault-terms), which keeps the billing dates.
+
+That function is not on the testnet deployment yet. There, the subscriber calls `create_vault` again with the new amount. This lets the merchant pull again at once, so your billing code must wait for the next due date itself.
 
 ## On-chain plans
 

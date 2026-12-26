@@ -25,6 +25,15 @@ pub fn batch_disburse(env: Env, sender: Address, token: Address, splits: Vec<Pay
   Ordered list of `{ recipient: Address, amount: i128 }`. Amounts are raw units.
 </ParamField>
 
+<Note>
+  **On `main`, this function has changed.** The code below is what the testnet deployment runs. After the next redeploy:
+
+  - Each split needs a third field, `token`, and is paid in that token. The `token` argument is only used in the event.
+  - The sender's allowance is checked for each token before anything is paid. The failure is `Insufficient allowance for payroll token`.
+  - A protocol fee, if the admin has set one, is taken out of each payout. The sender's total does not change.
+  - It fails with `EmergencyPaused` (`309`) while the protocol is paused.
+</Note>
+
 ## Execution
 
 ```rust

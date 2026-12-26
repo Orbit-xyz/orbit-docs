@@ -31,7 +31,7 @@ The subscriber passes only a plan ID. The merchant, token, amount and interval c
 
 1. Reads the plan and checks that it is active.
 2. Writes a vault for `(user, plan.merchant)` with the plan's `token`, `amount_per_interval` and `interval_seconds`, the default 3-day grace period, no trial, no setup fee, and no expiration or lifetime cap.
-3. Overwrites any vault that already exists for the same `(user, merchant)` pair, exactly like [`create_vault`](/contracts/create-vault).
+3. Fails with `Vault already exists` if the pair already has a vault. Cancel it first, or move it to the plan with `switch_vault_plan`.
 4. Emits `vault_created` with the same topics and data as `create_vault`. See [Events](/contracts/events).
 
 The vault keeps a copy of the terms. It does not store `plan_id` and is not linked to the plan afterwards: re-registering or [deactivating](/contracts/deactivate-plan) the plan does not change it.

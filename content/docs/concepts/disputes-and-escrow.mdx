@@ -1,0 +1,82 @@
+---
+title: "Disputes and escrow"
+description: "How a subscriber can dispute a payment, who decides, and where the money is in the meantime."
+---
+
+A normal pull goes straight to the merchant, and only the merchant can refund it. If a subscriber and a merchant agree to an **escrow policy**, each pull waits in the contract first. During that window the subscriber can dispute it, and an arbitrator they both chose decides how much goes back.
+
+<Note>
+  **Preview.** Pull escrow is in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. There, every pull is final at once.
+</Note>
+
+## Who does what
+
+| Party | Can | Cannot |
+|---|---|---|
+| Subscriber | Agree to the policy. Dispute a held pull before the window closes | Undo a dispute, or get money back without a decision or a timeout |
+| Merchant | Agree to the policy. Claim a held pull after the window | Claim while the window is open or the pull is disputed |
+| Arbitrator | Split a disputed pull between the two | Touch a pull nobody disputed, take the money, or decide after the timeout |
+| Contract | Holds the tokens | Move them without one of the calls below |
+
+Both the subscriber and the merchant sign [`configure_escrow`](/contracts/pull-escrow#configure_escrow), which names the arbitrator, the escrow window and the dispute timeout.
+
+## Life of a held pull
+
+```mermaid
+stateDiagram-v2
+  [*] --> Held: pull_funds
+  Held --> PaidToMerchant: window closed, claim_escrow_funds
+  Held --> Disputed: raise_dispute, before the window closes
+  Disputed --> Split: resolve_pull_dispute, before the timeout
+  Disputed --> PaidToFirstCaller: timeout passed, claim_expired_dispute
+  PaidToMerchant --> [*]
+  Split --> [*]
+  PaidToFirstCaller --> [*]
+```
+
+1. **Held.** `pull_funds` moves the payment from the subscriber to the contract and publishes `escrow_held` with the `pull_id`. The billing cycle counts as paid.
+2. **No dispute.** After `escrow_window_seconds`, the merchant calls `claim_escrow_funds` and gets the full amount. Nothing is paid automatically, so a pull nobody claims stays in the contract.
+3. **Disputed.** Before the window closes, the subscriber calls `raise_dispute`. The merchant can no longer claim.
+4. **Decided.** The arbitrator calls `resolve_pull_dispute` with a refund percentage.
+5. **No decision.** After `dispute_timeout_ledgers`, the subscriber or the merchant calls `claim_expired_dispute`. Whoever calls first gets **everything**.
+
+<Warning>
+  `pull_funds` also publishes `funds_pulled` for an escrowed pull. That event alone does not mean the merchant has the money. Check for `escrow_held` in the same transaction.
+</Warning>
+
+## Work out a refund
+
+`refund_percentage` is a whole number from `0` to `100`. The refund is rounded down to a whole raw unit, and the merchant gets the rest.
+
+```text
+refund   = floor(amount * refund_percentage / 100)
+merchant = amount - refund
+```
+
+For a pull of 29.0000005 USDC (`290000005` raw units) and a 33% refund:
+
+| | Raw units | USDC |
+|---|---|---|
+| Exact 33% | `95700001.65` | |
+| Refund to the subscriber | `95700001` | 9.5700001 |
+| Paid to the merchant | `194300004` | 19.4300004 |
+
+## What escrow does not cover
+
+- **Anything but `pull_funds`.** The policy applies to payments made with `pull_funds`. Metered and basket vaults have their own pull functions, without escrow.
+- **New vaults.** Cancelling the vault, or moving it with vault recovery, deletes the policy. Pulls already held are not affected.
+- **Revenue splits.** A held pull is paid to the merchant's own address in full, not divided between co-founders.
+
+## Choose the settings
+
+- **Arbitrator:** someone both sides trust and who can sign on time. It can be a multisig account or a contract.
+- **Window:** long enough for the subscriber to notice the charge, and shorter than the billing interval, so holds do not pile up.
+- **Dispute timeout:** longer than the arbitrator needs. When it runs out, the first caller takes the full amount.
+
+If the protocol is paused for more than 7 days, the subscriber can call `reclaim_paused_vault` to cancel the vault and take back every held pull that is not in dispute.
+
+## Milestone escrow is separate
+
+Payroll milestones have their own escrow, with a different arbiter, a dispute bond, and split amounts instead of a percentage. Its functions are named `resolve_dispute` and `resolve_dispute_with_ruling`. They do not work on pulls.
+
+For signatures and every error, see [Pull escrow and disputes](/contracts/pull-escrow).

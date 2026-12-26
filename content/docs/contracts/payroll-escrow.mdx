@@ -1,0 +1,132 @@
+---
+title: "Payroll escrow"
+description: "Lock one recipient's pay in the contract until they claim it or it expires."
+entrypoints:
+  - create_payroll_escrow
+  - claim_payroll_escrow
+  - reclaim_unclaimed_payroll
+  - cancel_batch_payroll
+  - get_payroll_escrow
+---
+
+A payroll escrow holds money for one recipient, who can claim it in parts. For many recipients, use a [Merkle payroll](/contracts/merkle-payroll).
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+## create_payroll_escrow
+
+```rust
+pub fn create_payroll_escrow(env: Env, sender: Address, recipient: Address, token: Address, amount: i128, expiration_timestamp: u64) -> u64
+```
+
+**Auth:** `sender.require_auth()`. The sender must have approved Orbit for `amount` on the token.
+
+<ParamField path="sender" type="Address" required>
+  Pays the deposit. Must sign.
+</ParamField>
+
+<ParamField path="recipient" type="Address" required>
+  The only address that can claim.
+</ParamField>
+
+<ParamField path="token" type="Address" required>
+  SEP-41 token to pay in.
+</ParamField>
+
+<ParamField path="amount" type="i128" required>
+  Raw token units. The contract takes all of it now.
+</ParamField>
+
+<ParamField path="expiration_timestamp" type="u64" required>
+  Unix time of the last second a claim is accepted. Must be in the future.
+</ParamField>
+
+Returns the payroll id, counting up from `0`. Publishes [`payroll_escrow_created`](/contracts/events#payroll_escrow_created).
+
+## claim_payroll_escrow
+
+```rust
+pub fn claim_payroll_escrow(env: Env, recipient: Address, payroll_id: u64, amount: i128)
+```
+
+**Auth:** `recipient.require_auth()`
+
+Pays any amount up to the unclaimed balance, as often as the recipient likes, while the ledger time is at or before `expiration_timestamp`. Publishes [`payroll_escrow_claimed`](/contracts/events#payroll_escrow_claimed).
+
+## reclaim_unclaimed_payroll
+
+```rust
+pub fn reclaim_unclaimed_payroll(env: Env, sender: Address, payroll_id: u64) -> i128
+```
+
+**Auth:** `sender.require_auth()`
+
+Returns the unclaimed balance to the sender, once the ledger time is past `expiration_timestamp`. Works once. Publishes [`payroll_escrow_reclaimed`](/contracts/events#payroll_escrow_reclaimed) and returns the amount.
+
+## cancel_batch_payroll
+
+```rust
+pub fn cancel_batch_payroll(env: Env, sender: Address, batch_id: u64) -> i128
+```
+
+**Auth:** `sender.require_auth()`
+
+Does the same **before** expiry, at any time. Amounts already claimed stay with the recipient. `batch_id` is the payroll id. Publishes [`payroll_batch_cancelled`](/contracts/events#payroll_batch_cancelled) and returns the amount.
+
+<Warning>
+  A payroll escrow is not a guarantee for the recipient. The sender can cancel it at any time and take back whatever is unclaimed.
+</Warning>
+
+## get_payroll_escrow
+
+```rust
+pub fn get_payroll_escrow(env: Env, payroll_id: u64) -> Option<PayrollEscrow>
+```
+
+**Auth:** none. Read-only.
+
+```rust
+pub struct PayrollEscrow {
+    pub id: u64,
+    pub sender: Address,
+    pub recipient: Address,
+    pub token: Address,
+    pub total_deposited: i128,
+    pub claimed_amount: i128,
+    pub expiration_timestamp: u64,
+    pub reclaimed: bool,      // true after a reclaim or a cancel
+}
+```
+
+## Errors
+
+| Message | Entrypoint | Cause |
+|---|---|---|
+| `amount must be positive` | Create, claim | `amount <= 0` |
+| `expiration_timestamp must be in the future` | Create | The time is now or in the past |
+| `Error(Contract, #9)` or `#10` (SAC) | Create | The sender's allowance or balance is too low |
+| `Payroll escrow does not exist` | Claim, reclaim, cancel | Unknown id |
+| `Not the payroll recipient` | Claim | The signer is not the recipient |
+| `Payroll escrow already reclaimed` | Claim, reclaim | The sender already took the money back or cancelled |
+| `Claim window has expired` | Claim | Past `expiration_timestamp` |
+| `amount exceeds unclaimed balance` | Claim | Asked for more than is left |
+| `Not the payroll sender` | Reclaim | The signer did not create it |
+| `Expiration timestamp has not passed` | Reclaim | Use `cancel_batch_payroll` before expiry |
+| `No unclaimed balance to reclaim` | Reclaim | Everything was claimed |
+| `Not the batch creator` | Cancel | The signer did not create it |
+| `Batch already cancelled or reclaimed` | Cancel | Already closed |
+| `No unclaimed balance to refund` | Cancel | Everything was claimed |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+## Example
+
+```bash
+stellar contract invoke --id $ORBIT --source treasury --network testnet -- \
+  create_payroll_escrow --sender $TREASURY --recipient $CONTRACTOR --token $TOKEN \
+  --amount 5000000000 --expiration_timestamp $(( $(date +%s) + 2592000 ))
+```
+
+Checked against [`lib.rs` at `3905bcc`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L5075-L5237).
