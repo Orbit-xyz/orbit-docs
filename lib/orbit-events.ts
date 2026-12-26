@@ -46,6 +46,20 @@ export const ORBIT_EVENTS: Record<string, { topics: string[]; data: string[] }> 
   },
   merkle_payroll_claimed: { topics: ['recipient', 'claim_id'], data: ['token', 'amount'] },
   merkle_payroll_reclaimed: { topics: ['sender', 'claim_id'], data: ['token', 'unclaimed'] },
+  stream_created: { topics: ['sender', 'recipient'], data: ['stream_id', 'deposit_amount', 'start_time', 'stop_time'] },
+  milestone_escrow_created: { topics: ['escrow_id'], data: ['employer', 'contractor', 'arbiter', 'total_amount'] },
+  milestone_approved: { topics: ['escrow_id', 'milestone_index'], data: ['contractor', 'amount'] },
+  milestone_disputed: { topics: ['escrow_id', 'caller'], data: ['bond_amount'] },
+  dispute_bond_settled: { topics: ['escrow_id', 'claimant'], data: ['amount', 'frivolous'] },
+  milestone_dispute_resolved: { topics: ['escrow_id'], data: ['employer_split', 'contractor_split'] },
+  mutual_escrow_settled: { topics: ['escrow_id'], data: ['employer_split', 'contractor_split'] },
+  milestones_created: { topics: ['project_id'], data: ['merchant', 'contractor', 'total_amount'] },
+  milestone_submitted: { topics: ['project_id'], data: ['stage_index'] },
+  milestone_changes: { topics: ['project_id'], data: ['stage_index'] },
+  milestone_released: { topics: ['project_id', 'stage_index'], data: ['contractor', 'amount'] },
+  bounty_created: { topics: ['bounty_id'], data: ['creator', 'amount'] },
+  bounty_committed: { topics: ['bounty_id'], data: ['claimant'] },
+  bounty_claimed: { topics: ['bounty_id'], data: ['claimant', 'amount'] },
 };
 
 /** Events of the Stellar Asset Contract. The last topic is the asset. */

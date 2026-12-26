@@ -31,7 +31,8 @@ Notable changes to the documentation site, newest first, grouped by week. Add an
 - [Multi-sig payroll](https://orbit-docs-eta.vercel.app/payroll/multisig-payroll) guide and the [payroll proposals](https://orbit-docs-eta.vercel.app/contracts/payroll-proposals) contract page (#46).
 - Merkle payroll [guide](https://orbit-docs-eta.vercel.app/payroll/merkle-payroll) with claims and reclaims, plus the [Merkle payroll](https://orbit-docs-eta.vercel.app/contracts/merkle-payroll) and [payroll escrow](https://orbit-docs-eta.vercel.app/contracts/payroll-escrow) contract pages (#47).
 - [Disputes and escrow](https://orbit-docs-eta.vercel.app/concepts/disputes-and-escrow) and the [pull escrow](https://orbit-docs-eta.vercel.app/contracts/pull-escrow) contract page (#48).
-- 32 API routes in the OpenAPI spec, and 14 contract events, which the event decoder now also names.
+- Contract pages for [streams](https://orbit-docs-eta.vercel.app/contracts/streams), [milestone escrow](https://orbit-docs-eta.vercel.app/contracts/milestone-escrow), [milestone projects](https://orbit-docs-eta.vercel.app/contracts/milestone-projects) and [bounties](https://orbit-docs-eta.vercel.app/contracts/bounties).
+- 32 API routes in the OpenAPI spec, and 28 contract events, which the event decoder now also names.
 
 ### Fixed
 

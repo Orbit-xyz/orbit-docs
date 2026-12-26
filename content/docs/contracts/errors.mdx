@@ -112,6 +112,10 @@ These functions have their own tables, with the cause of every message:
 | Payroll proposals | The propose, approve and execute functions, `batch_disburse_multisig`, `batch_disburse_delegated` | [Payroll proposal errors](/contracts/payroll-proposals#errors) |
 | Payroll escrow | `create_payroll_escrow`, `claim_payroll_escrow`, `reclaim_unclaimed_payroll`, `cancel_batch_payroll` | [Payroll escrow errors](/contracts/payroll-escrow#errors) |
 | Merkle payroll | `create_merkle_payroll`, `claim_merkle_payroll`, `reclaim_merkle_payroll` | [Merkle payroll errors](/contracts/merkle-payroll#errors) |
+| Streams | `create_stream`, `withdraw_from_stream`, `cancel_stream` | [Stream errors](/contracts/streams#errors) |
+| Milestone escrow | `create_milestone_escrow` and the approve, dispute, resolve and settlement functions | [Milestone escrow errors](/contracts/milestone-escrow#errors) |
+| Milestone projects | The create, submit, review and release functions | [Milestone project errors](/contracts/milestone-projects#errors) |
+| Bounties | `create_bounty`, `commit_bounty_claim`, `reveal_bounty_claim`, `reclaim_expired_bounty` | [Bounty errors](/contracts/bounties#errors) |
 
 ## Catch errors before signing
 

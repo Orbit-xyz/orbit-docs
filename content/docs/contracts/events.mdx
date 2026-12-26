@@ -39,6 +39,20 @@ State-changing entrypoints publish events when they succeed. Some feature calls 
 | `merkle_payroll_created` | [`create_merkle_payroll`](/contracts/merkle-payroll) | `(merkle_payroll_created, sender, claim_id)` | `(token, merkle_root, total_amount, expiration_timestamp)` |
 | `merkle_payroll_claimed` | [`claim_merkle_payroll`](/contracts/merkle-payroll#claim_merkle_payroll) | `(merkle_payroll_claimed, recipient, claim_id)` | `(token, amount)` |
 | `merkle_payroll_reclaimed` | [`reclaim_merkle_payroll`](/contracts/merkle-payroll#reclaim_merkle_payroll) | `(merkle_payroll_reclaimed, sender, claim_id)` | `(token, unclaimed)` |
+| `stream_created` | [`create_stream`](/contracts/streams) | `(stream_created, sender, recipient)` | `(stream_id, deposit_amount, start_time, stop_time)` |
+| `milestone_escrow_created` | [`create_milestone_escrow`](/contracts/milestone-escrow) | `(milestone_escrow_created, escrow_id)` | `(employer, contractor, arbiter, total_amount)` |
+| `milestone_approved` | [`approve_milestone`](/contracts/milestone-escrow#approve_milestone) | `(milestone_approved, escrow_id, milestone_index)` | `(contractor, amount)` |
+| `milestone_disputed` | [`dispute_milestone_escrow`](/contracts/milestone-escrow#dispute_milestone_escrow) | `(milestone_disputed, escrow_id, caller)` | `bond_amount` |
+| `dispute_bond_settled` | [Both resolve functions](/contracts/milestone-escrow#resolve_dispute) | `(dispute_bond_settled, escrow_id, claimant)` | `(amount, frivolous)` |
+| `milestone_dispute_resolved` | [Both resolve functions](/contracts/milestone-escrow#resolve_dispute) | `(milestone_dispute_resolved, escrow_id)` | `(employer_split, contractor_split)` |
+| `mutual_escrow_settled` | [`mutual_escrow_settlement`](/contracts/milestone-escrow#mutual_escrow_settlement) | `(mutual_escrow_settled, escrow_id)` | `(employer_split, contractor_split)` |
+| `milestones_created` | [`create_milestone_project`](/contracts/milestone-projects) | `(milestones_created, project_id)` | `(merchant, contractor, total_amount)` |
+| `milestone_submitted` | [`submit_milestone_deliverable`](/contracts/milestone-projects#submit_milestone_deliverable) | `(milestone_submitted, project_id)` | `stage_index` |
+| `milestone_changes` | [`request_milestone_changes`](/contracts/milestone-projects#request_milestone_changes) | `(milestone_changes, project_id)` | `stage_index` |
+| `milestone_released` | [`approve_and_release_milestone`](/contracts/milestone-projects#approve_and_release_milestone) | `(milestone_released, project_id, stage_index)` | `(contractor, amount)` |
+| `bounty_created` | [`create_bounty`](/contracts/bounties) | `(bounty_created, bounty_id)` | `(creator, amount)` |
+| `bounty_committed` | [`commit_bounty_claim`](/contracts/bounties#commit_bounty_claim) | `(bounty_committed, bounty_id)` | `claimant` |
+| `bounty_claimed` | [`reveal_bounty_claim`](/contracts/bounties#reveal_bounty_claim) | `(bounty_claimed, bounty_id)` | `(claimant, amount)` |
 
 ## Decode a transaction
 
@@ -219,6 +233,62 @@ One recipient was paid. The recipient is a topic, so a wallet can watch for its 
 ### `merkle_payroll_reclaimed`
 
 The sender took back what nobody claimed.
+
+### `stream_created`
+
+Withdrawing from a stream and cancelling it publish no Orbit event. Follow the token's `transfer` events for those.
+
+### `milestone_escrow_created`
+
+The employer deposited `total_amount`.
+
+### `milestone_approved`
+
+One milestone was paid.
+
+### `milestone_disputed`
+
+The escrow is frozen. The data is a single `i128`.
+
+### `dispute_bond_settled`
+
+If `frivolous` is `false`, the claimant got the bond back. If it is `true`, the other party got it.
+
+### `milestone_dispute_resolved`
+
+What each party received, without the bond.
+
+### `mutual_escrow_settled`
+
+Both parties agreed and the escrow is closed.
+
+### `milestones_created`
+
+All stages are funded.
+
+### `milestone_submitted`
+
+The data is a single `u32`. Read the link with `get_milestone_project`.
+
+### `milestone_changes`
+
+The merchant sent the stage back. The data is a single `u32`.
+
+### `milestone_released`
+
+One stage was paid.
+
+### `bounty_created`
+
+The reward is locked.
+
+### `bounty_committed`
+
+Someone committed to an answer. The data is a single `Address`.
+
+### `bounty_claimed`
+
+The reward was paid.
 
 ## Only on success
 

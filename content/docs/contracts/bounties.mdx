@@ -1,0 +1,152 @@
+---
+title: "Bounties"
+description: "Lock a reward for the first person who proves they know the answer."
+entrypoints:
+  - create_bounty
+  - commit_bounty_claim
+  - reveal_bounty_claim
+  - reclaim_expired_bounty
+  - get_bounty
+---
+
+A bounty pays whoever reveals a secret whose SHA-256 hash the creator published. Claimants first commit to their answer and reveal it later, so nobody can copy an answer from a pending transaction and take the reward.
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+```mermaid
+sequenceDiagram
+  participant A as Creator
+  participant O as Orbit contract
+  participant B as Claimant
+  A->>O: create_bounty (reward, hash of the answer)
+  B->>O: commit_bounty_claim (hash of answer, salt and own address)
+  Note over B,O: at least 5 ledgers, about 25 s
+  B->>O: reveal_bounty_claim (answer, salt)
+  O-->>B: reward
+```
+
+<Warning>
+  The creator must already know the answer to publish its hash. This fits puzzles and access codes. It does not fit open tasks such as "build a website". Use a [milestone escrow](/contracts/milestone-escrow) for those.
+
+  Anyone can also try guesses against the public hash, so the answer must be long and random.
+</Warning>
+
+## create_bounty
+
+```rust
+pub fn create_bounty(env: Env, creator: Address, token: Address, amount: i128, proof_hash: BytesN<32>, expires_at_ledger: u32) -> u64
+```
+
+**Auth:** `creator.require_auth()`. No token approval is needed.
+
+<ParamField path="creator" type="Address" required>
+  Pays the reward. Must sign.
+</ParamField>
+
+<ParamField path="token" type="Address" required>
+  SEP-41 token to pay in.
+</ParamField>
+
+<ParamField path="amount" type="i128" required>
+  Raw token units. The contract takes all of it now.
+</ParamField>
+
+<ParamField path="proof_hash" type="BytesN<32>" required>
+  SHA-256 of the raw answer bytes.
+</ParamField>
+
+<ParamField path="expires_at_ledger" type="u32" required>
+  Last ledger for a reveal. More than 5 and at most `518400` ledgers (about 30 days) from now.
+</ParamField>
+
+Returns the bounty id, counting up from `0`. Publishes [`bounty_created`](/contracts/events#bounty_created).
+
+## commit_bounty_claim
+
+```rust
+pub fn commit_bounty_claim(env: Env, claimant: Address, bounty_id: u64, commitment_hash: BytesN<32>)
+```
+
+**Auth:** `claimant.require_auth()`
+
+`commitment_hash` is the SHA-256 of these bytes, in order:
+
+```text
+"orbit:bounty:claim:v1"   (21 bytes, ASCII)
+claimant                  (ScVal XDR)
+bounty_id                 (u64, big-endian)
+length of the answer      (u32, big-endian)
+the answer                (1 to 4096 bytes)
+salt                      (32 random bytes)
+```
+
+Keep the salt, because the reveal needs it. Commit at least 5 ledgers before the bounty expires. Publishes [`bounty_committed`](/contracts/events#bounty_committed).
+
+<Warning>
+  You get one commitment per bounty, and it cannot be replaced. The contract does not check it until the reveal, so test your hash first.
+</Warning>
+
+## reveal_bounty_claim
+
+```rust
+pub fn reveal_bounty_claim(env: Env, claimant: Address, bounty_id: u64, proof: Bytes, secret_salt: BytesN<32>)
+```
+
+**Auth:** `claimant.require_auth()`
+
+Allowed 5 ledgers after the commitment or later, up to and including `expires_at_ledger`. The first correct reveal takes the whole reward. Publishes [`bounty_claimed`](/contracts/events#bounty_claimed).
+
+## reclaim_expired_bounty
+
+```rust
+pub fn reclaim_expired_bounty(env: Env, bounty_id: u64)
+```
+
+**Auth:** the bounty's creator.
+
+Returns the reward after `expires_at_ledger`, if nobody won. There is no way to cancel earlier. Publishes no Orbit event.
+
+## get_bounty
+
+```rust
+pub fn get_bounty(env: Env, bounty_id: u64) -> Option<CompetitiveBounty>
+```
+
+**Auth:** none. Read-only.
+
+```rust
+pub struct CompetitiveBounty {
+    pub creator: Address,
+    pub token: Address,
+    pub amount: i128,
+    pub proof_hash: BytesN<32>,
+    pub expires_at_ledger: u32,
+    pub claimed_by: Option<Address>,
+    pub cancelled: bool,              // true after a reclaim
+}
+```
+
+## Errors
+
+| Message | Entrypoint | Cause |
+|---|---|---|
+| `amount must be positive` | Create | Zero or negative reward |
+| `bounty must outlive the challenge period` | Create | Expires within 5 ledgers |
+| `bounty deadline exceeds storage lifetime` | Create | Expires more than `518400` ledgers from now |
+| `unknown bounty` | Commit, reveal, reclaim | Wrong id |
+| `bounty unavailable` | Commit, reveal, reclaim | Already won or reclaimed |
+| `too late to commit` | Commit | Fewer than 5 ledgers left |
+| `commitment already exists` | Commit | You already committed |
+| `bounty expired` | Reveal | Past `expires_at_ledger` |
+| `claimant did not commit` | Reveal | No commitment from this address |
+| `reveal is too early` | Reveal | Fewer than 5 ledgers since the commitment |
+| `invalid proof length` | Reveal | The answer is empty or longer than 4096 bytes |
+| `invalid commitment preimage` | Reveal | The answer, salt or address differs from the commitment |
+| `invalid bounty solution` | Reveal | The answer does not match `proof_hash` |
+| `bounty not expired` | Reclaim | Reveals are still open |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+Checked against [`lib.rs` at `3905bcc`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L4674-L4852).

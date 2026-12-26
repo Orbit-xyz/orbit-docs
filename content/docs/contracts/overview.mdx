@@ -146,6 +146,8 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
   <Accordion title="Streams (3)">
     Continuous payment streams the recipient withdraws from as they accrue.
 
+    Reference page: [Streams](/contracts/streams).
+
     `create_stream`, `withdraw_from_stream`, `cancel_stream`
   </Accordion>
 
@@ -166,11 +168,15 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
   <Accordion title="Bounties (5)">
     Funded bounties with a commit-reveal claim, and reclaim after expiry.
 
+    Reference page: [Bounties](/contracts/bounties).
+
     `create_bounty`, `commit_bounty_claim`, `reveal_bounty_claim`, `reclaim_expired_bounty`, `get_bounty`
   </Accordion>
 
   <Accordion title="Milestones (13)">
     Milestone projects and milestone escrows that release funds per approved stage, with change requests, disputes, a dispute bond and a mutual settlement signed by both parties.
+
+    Reference pages: [Milestone escrow](/contracts/milestone-escrow) and [Milestone projects](/contracts/milestone-projects).
 
     `create_milestone_project`, `submit_milestone_deliverable`, `request_milestone_changes`, `approve_and_release_milestone`, `get_milestone_project`, `create_milestone_escrow`, `approve_milestone`, `dispute_milestone_escrow`, `resolve_dispute_with_ruling`, `resolve_dispute`, `mutual_escrow_settlement`, `get_milestone_dispute_bond`, `get_milestone_escrow`
   </Accordion>

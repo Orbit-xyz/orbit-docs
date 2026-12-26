@@ -101,7 +101,7 @@ pub fn resolve_pull_dispute(env: Env, arbitrator: Address, pull_id: u64, refund_
 The refund is rounded down, so any leftover unit goes to the merchant. The hold is deleted, and it publishes no Orbit event. Read the token's `transfer` events to see the payout.
 
 <Note>
-  `resolve_dispute` is a different function. It settles [milestone escrows](/contracts/coverage), not pulls.
+  `resolve_dispute` is a different function. It settles [milestone escrows](/contracts/milestone-escrow), not pulls.
 </Note>
 
 ## claim_escrow_funds

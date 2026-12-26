@@ -1,0 +1,103 @@
+---
+title: "Streams"
+description: "Lock a deposit and release it to one recipient second by second."
+entrypoints:
+  - create_stream
+  - withdraw_from_stream
+  - cancel_stream
+---
+
+For when to use a stream, see [Payroll streams](/payroll/payroll-streams).
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+## create_stream
+
+```rust
+pub fn create_stream(env: Env, sender: Address, recipient: Address, token: Address, deposit_amount: i128, start_time: u64, stop_time: u64) -> u64
+```
+
+**Auth:** `sender.require_auth()`. The sender must have approved Orbit for `deposit_amount` on the token.
+
+<ParamField path="sender" type="Address" required>
+  Pays the deposit. Must sign.
+</ParamField>
+
+<ParamField path="recipient" type="Address" required>
+  Earns the deposit over time.
+</ParamField>
+
+<ParamField path="token" type="Address" required>
+  SEP-41 token to pay in.
+</ParamField>
+
+<ParamField path="deposit_amount" type="i128" required>
+  Raw token units. The contract takes all of it now.
+</ParamField>
+
+<ParamField path="start_time" type="u64" required>
+  Unix time when earning starts. It may be in the past, and then that part is earned at once.
+</ParamField>
+
+<ParamField path="stop_time" type="u64" required>
+  Unix time when everything is earned. Must be after `start_time`.
+</ParamField>
+
+Returns the stream id, counting up from `0`. Publishes [`stream_created`](/contracts/events#stream_created).
+
+<Warning>
+  Save the stream id. No function reads a stream back from the contract. If you lose the id, find it in the `stream_created` event or in the contract's storage.
+</Warning>
+
+## withdraw_from_stream
+
+```rust
+pub fn withdraw_from_stream(env: Env, stream_id: u64, amount: i128)
+```
+
+**Auth:** the stream's recipient.
+
+Pays any amount up to what has been earned and not yet withdrawn. Publishes no Orbit event.
+
+```text
+earned = deposit_amount * (now - start_time) / (stop_time - start_time)   // rounded down
+```
+
+## cancel_stream
+
+```rust
+pub fn cancel_stream(env: Env, stream_id: u64)
+```
+
+**Auth:** the sender **and** the recipient. Neither can cancel alone.
+
+The recipient gets what has been earned and not withdrawn, the sender gets the rest, and the stream is deleted. Publishes no Orbit event.
+
+For a deposit of 1000 over 100 seconds, cancelled after 33 seconds with 100 already withdrawn, the recipient gets 230 and the sender gets 670.
+
+## Errors
+
+| Message | Entrypoint | Cause |
+|---|---|---|
+| `deposit_amount must be positive` | `create_stream` | Zero or negative deposit |
+| `stop_time must be after start_time` | `create_stream` | The times are equal or in the wrong order |
+| `Error(Contract, #9)` or `#10` (SAC) | `create_stream` | The sender's allowance or balance is too low |
+| `Stream does not exist` | Withdraw, cancel | Unknown id, or already cancelled |
+| `amount must be positive` | `withdraw_from_stream` | Zero or negative amount |
+| `Amount exceeds vested balance` | `withdraw_from_stream` | More than has been earned so far |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+## Example
+
+```bash
+# 3000 USDC over 30 days, starting now
+NOW=$(date +%s)
+stellar contract invoke --id $ORBIT --source treasury --network testnet -- \
+  create_stream --sender $TREASURY --recipient $CONTRACTOR --token $TOKEN \
+  --deposit_amount 30000000000 --start_time $NOW --stop_time $((NOW + 2592000))
+```
+
+Checked against [`lib.rs` at `3905bcc`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L4219-L4324).

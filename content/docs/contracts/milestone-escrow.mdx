@@ -1,0 +1,195 @@
+---
+title: "Milestone escrow"
+description: "Fund a job up front, pay it out per milestone, and let an arbiter settle disputes."
+entrypoints:
+  - create_milestone_escrow
+  - approve_milestone
+  - dispute_milestone_escrow
+  - resolve_dispute
+  - resolve_dispute_with_ruling
+  - mutual_escrow_settlement
+  - get_milestone_escrow
+  - get_milestone_dispute_bond
+---
+
+The employer deposits the full amount. Each approved milestone pays the contractor. If they disagree, an arbiter chosen at the start divides what is left.
+
+There is also [Milestone projects](/contracts/milestone-projects), with proof of work and review but no arbiter.
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+```mermaid
+stateDiagram-v2
+  [*] --> Pending: create_milestone_escrow
+  Pending --> Approved: approve_milestone
+  Approved --> Approved: approve_milestone
+  Pending --> Disputed: dispute_milestone_escrow
+  Approved --> Disputed: dispute_milestone_escrow
+  Disputed --> Refunded: resolve_dispute
+  Pending --> SettledMutual: mutual_escrow_settlement
+  Approved --> SettledMutual: mutual_escrow_settlement
+  Disputed --> SettledMutual: mutual_escrow_settlement
+```
+
+`Refunded` means the arbiter has decided. The money may have gone to either side.
+
+## create_milestone_escrow
+
+```rust
+pub fn create_milestone_escrow(env: Env, employer: Address, contractor: Address, arbiter: Address, token: Address, total_amount: i128, milestone_amounts: Vec<i128>) -> u64
+```
+
+**Auth:** `employer.require_auth()`. No token approval is needed, because the same signature covers the transfer.
+
+<ParamField path="employer" type="Address" required>
+  Pays the deposit and approves milestones. Must sign.
+</ParamField>
+
+<ParamField path="contractor" type="Address" required>
+  Gets paid.
+</ParamField>
+
+<ParamField path="arbiter" type="Address" required>
+  Decides disputes. It does not sign here.
+</ParamField>
+
+<ParamField path="token" type="Address" required>
+  SEP-41 token to pay in.
+</ParamField>
+
+<ParamField path="total_amount" type="i128" required>
+  Raw token units. The contract takes all of it now.
+</ParamField>
+
+<ParamField path="milestone_amounts" type="Vec<i128>" required>
+  1 to 20 positive amounts. Together they may not be more than `total_amount`.
+</ParamField>
+
+Returns the escrow id, counting up from `0`. Publishes [`milestone_escrow_created`](/contracts/events#milestone_escrow_created).
+
+<Warning>
+  Make the milestones add up to exactly `total_amount`. The contract accepts a lower sum, but no milestone can pay out the difference. It stays locked until a settlement or a dispute.
+</Warning>
+
+## approve_milestone
+
+```rust
+pub fn approve_milestone(env: Env, employer: Address, escrow_id: u64, milestone_index: u32)
+```
+
+**Auth:** `employer.require_auth()`
+
+Pays one milestone to the contractor. The index starts at `0`, and milestones can be approved in any order. Not possible during a dispute. Publishes [`milestone_approved`](/contracts/events#milestone_approved).
+
+## dispute_milestone_escrow
+
+```rust
+pub fn dispute_milestone_escrow(env: Env, caller: Address, escrow_id: u64)
+```
+
+**Auth:** `caller.require_auth()`. The employer or the contractor.
+
+Freezes the escrow. The caller also pays a bond of 5% of the remaining amount, rounded down and at least 1 raw unit. Publishes [`milestone_disputed`](/contracts/events#milestone_disputed).
+
+## resolve_dispute
+
+```rust
+pub fn resolve_dispute(env: Env, arbiter: Address, escrow_id: u64, employer_split: i128, contractor_split: i128)
+```
+
+**Auth:** `arbiter.require_auth()`
+
+The two amounts must add up to exactly what is left in the escrow. The bond goes back to whoever raised the dispute. Publishes [`dispute_bond_settled`](/contracts/events#dispute_bond_settled) and [`milestone_dispute_resolved`](/contracts/events#milestone_dispute_resolved).
+
+There is no deadline. If the arbiter never answers, only `mutual_escrow_settlement` can free the money.
+
+## resolve_dispute_with_ruling
+
+```rust
+pub fn resolve_dispute_with_ruling(env: Env, arbiter: Address, escrow_id: u64, employer_split: i128, contractor_split: i128, frivolous: bool)
+```
+
+**Auth:** `arbiter.require_auth()`
+
+The same, with a choice about the bond. If `frivolous` is `true`, the bond goes to the other party.
+
+## mutual_escrow_settlement
+
+```rust
+pub fn mutual_escrow_settlement(env: Env, escrow_id: u64, employer_split: i128, contractor_split: i128)
+```
+
+**Auth:** the employer **and** the contractor.
+
+Both agree on how to divide what is left, without the arbiter. Publishes [`mutual_escrow_settled`](/contracts/events#mutual_escrow_settled).
+
+<Warning>
+  Do not use this while a dispute is open if you want the bond back. The settlement does not return it, and afterwards no function can. Ask the arbiter to call `resolve_dispute` with the amounts you agreed on.
+</Warning>
+
+## get_milestone_escrow
+
+```rust
+pub fn get_milestone_escrow(env: Env, escrow_id: u64) -> Option<MilestoneEscrow>
+```
+
+**Auth:** none. Read-only.
+
+```rust
+pub struct MilestoneEscrow {
+    pub id: u64,
+    pub employer: Address,
+    pub contractor: Address,
+    pub arbiter: Address,
+    pub token: Address,
+    pub total_amount: i128,
+    pub milestone_amounts: Vec<i128>,
+    pub released: Vec<bool>,          // one per milestone
+    pub released_amount: i128,
+    pub status: MilestoneEscrowStatus,
+}
+```
+
+## get_milestone_dispute_bond
+
+```rust
+pub fn get_milestone_dispute_bond(env: Env, escrow_id: u64) -> Option<DisputeBondRecord>
+```
+
+**Auth:** none. Read-only. Returns `{ claimant, amount }` for an open dispute.
+
+## Errors
+
+| Error | Entrypoint | Cause |
+|---|---|---|
+| `InvalidMilestoneEscrow` (`314`) | Create, approve, resolve | Milestones add up to more than the total, or the signer is not this escrow's employer or arbiter |
+| `MilestoneAlreadyReleased` (`315`) | `approve_milestone` | Already paid, or the escrow is disputed or closed |
+| `MilestoneNotDisputed` (`316`) | Both resolve functions | No open dispute |
+| `InvalidDisputeSplit` (`317`) | Both resolve functions, settlement | The amounts do not add up to what is left |
+| `total_amount must be positive`, `milestone amount must be positive` | Create | An amount is zero or negative |
+| `milestone_amounts must not be empty`, `too many milestones` | Create | Not 1 to 20 milestones |
+| `Milestone total overflow` | Create | The sum does not fit in `i128` |
+| `Milestone escrow does not exist` | All except create and the reads | Unknown id |
+| `milestone_index out of bounds` | `approve_milestone` | No such milestone |
+| `Only escrow parties may raise a dispute` | `dispute_milestone_escrow` | The caller is neither party |
+| `Escrow already disputed` | `dispute_milestone_escrow` | A dispute is open |
+| `Escrow already finalized` | Dispute, settlement | The escrow is closed |
+| `Dispute splits must be non-negative`, `Settlement splits must be non-negative` | Resolve, settlement | An amount is negative |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+## Example
+
+```bash
+stellar contract invoke --id $ORBIT --source employer --network testnet -- \
+  create_milestone_escrow --employer $EMPLOYER --contractor $CONTRACTOR --arbiter $ARBITER \
+  --token $TOKEN --total_amount 10000000000 \
+  --milestone_amounts '["4000000000","6000000000"]'
+
+stellar contract invoke --id $ORBIT --source employer --network testnet -- \
+  approve_milestone --employer $EMPLOYER --escrow_id 0 --milestone_index 0
+```
+
+Checked against [`lib.rs` at `3905bcc`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L6696-L7006).

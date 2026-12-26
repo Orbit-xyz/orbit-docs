@@ -1,0 +1,154 @@
+---
+title: "Milestone projects"
+description: "Fund a project in stages, with proof of work and review before each payment."
+entrypoints:
+  - create_milestone_project
+  - submit_milestone_deliverable
+  - request_milestone_changes
+  - approve_and_release_milestone
+  - get_milestone_project
+---
+
+The merchant funds every stage up front. The contractor submits a link as proof, and the merchant asks for changes or releases the payment.
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+```mermaid
+sequenceDiagram
+  participant M as Merchant
+  participant O as Orbit contract
+  participant C as Contractor
+  M->>O: create_milestone_project (all stages funded)
+  C->>O: submit_milestone_deliverable (stage 0, link)
+  M->>O: request_milestone_changes (feedback)
+  C->>O: submit_milestone_deliverable (new link)
+  M->>O: approve_and_release_milestone (stage 0)
+  O-->>C: payment for stage 0
+```
+
+<Warning>
+  There is no refund, cancel or dispute function. If the contractor never delivers, or the merchant never approves, the money stays locked. When the two sides do not fully trust each other, use a [milestone escrow](/contracts/milestone-escrow) with an arbiter.
+</Warning>
+
+## create_milestone_project
+
+```rust
+pub fn create_milestone_project(env: Env, merchant: Address, contractor: Address, token: Address, input_stages: Vec<MilestoneInput>) -> u64
+```
+
+**Auth:** `merchant.require_auth()`. No token approval is needed.
+
+<ParamField path="merchant" type="Address" required>
+  Pays for all stages now. Must sign.
+</ParamField>
+
+<ParamField path="contractor" type="Address" required>
+  Gets paid. Must be a different address.
+</ParamField>
+
+<ParamField path="token" type="Address" required>
+  SEP-41 token to pay in.
+</ParamField>
+
+<ParamField path="input_stages" type="Vec<MilestoneInput>" required>
+  1 to 12 stages, in the order they are paid.
+</ParamField>
+
+```rust
+pub struct MilestoneInput {
+    pub title: String,            // 1 to 120 bytes
+    pub deliverable_url: String,  // up to 512 bytes, may be empty
+    pub amount: i128,             // raw units
+    pub due_timestamp: u64,       // must be in the future
+}
+```
+
+`due_timestamp` is only information. Nothing happens when it passes. Titles, links and feedback are public on-chain, so keep secrets out of them.
+
+Returns the project id, counting up from `0`. Publishes [`milestones_created`](/contracts/events#milestones_created).
+
+## submit_milestone_deliverable
+
+```rust
+pub fn submit_milestone_deliverable(env: Env, contractor: Address, project_id: u64, stage_index: u32, proof_url: String)
+```
+
+**Auth:** `contractor.require_auth()`
+
+Puts a stage up for review with a link of 1 to 512 bytes. Submitting again replaces the link and clears earlier feedback. Publishes [`milestone_submitted`](/contracts/events#milestone_submitted).
+
+## request_milestone_changes
+
+```rust
+pub fn request_milestone_changes(env: Env, merchant: Address, project_id: u64, stage_index: u32, feedback: String)
+```
+
+**Auth:** `merchant.require_auth()`
+
+Sends the stage back with 1 to 512 bytes of feedback. It cannot be released until the contractor submits again. Publishes [`milestone_changes`](/contracts/events#milestone_changes).
+
+## approve_and_release_milestone
+
+```rust
+pub fn approve_and_release_milestone(env: Env, merchant: Address, project_id: u64, stage_index: u32)
+```
+
+**Auth:** `merchant.require_auth()`
+
+Pays the stage to the contractor. Stages must be released in order. Publishes [`milestone_released`](/contracts/events#milestone_released).
+
+## get_milestone_project
+
+```rust
+pub fn get_milestone_project(env: Env, project_id: u64) -> Option<MilestoneProject>
+```
+
+**Auth:** none. Read-only.
+
+```rust
+pub struct MilestoneProject {
+    pub id: u64,
+    pub merchant: Address,
+    pub contractor: Address,
+    pub token: Address,
+    pub escrowed: i128,           // the original total
+    pub released_amount: i128,
+    pub stages: Vec<MilestoneStage>,
+}
+
+pub struct MilestoneStage {
+    pub title: String,
+    pub deliverable_url: String,
+    pub amount: i128,
+    pub due_timestamp: u64,
+    pub proof_url: String,
+    pub review_feedback: String,
+    pub submitted: bool,
+    pub released: bool,
+}
+```
+
+## Errors
+
+| Message | Entrypoint | Cause |
+|---|---|---|
+| `invalid milestone count` | Create | Not 1 to 12 stages |
+| `merchant and contractor must differ` | Create | Same address |
+| `invalid title`, `deliverable URL too long` | Create | A text is empty or too long |
+| `milestone amount must be positive`, `milestone amount overflow` | Create | An amount is zero or negative, or the sum is too large |
+| `milestone due date must be in future` | Create | A due date has passed |
+| `unknown project`, `unknown milestone` | Submit, review, release | Wrong id or index |
+| `invalid proof URL` | Submit | Empty or longer than 512 bytes |
+| `only assigned contractor may submit` | Submit | Another signer |
+| `milestone already released` | Submit | The stage was paid |
+| `invalid review feedback` | Review | Empty or longer than 512 bytes |
+| `only project merchant may review`, `only merchant may approve` | Review, release | Another signer |
+| `milestone not under review` | Review | Nothing was submitted, or the stage was paid |
+| `milestone is not awaiting approval` | Release | Nothing was submitted, changes were requested, or the stage was paid |
+| `earlier milestone must be released first` | Release | A stage before this one is unpaid |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+Checked against [`lib.rs` at `3905bcc`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L4854-L5073).
