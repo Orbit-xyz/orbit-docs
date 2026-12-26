@@ -3,7 +3,7 @@
     "collect": {
       "startServerCommand": "npm run start -- -p 3211",
       "startServerReadyPattern": "Ready",
-      "numberOfRuns": 1,
+      "numberOfRuns": 3,
       "url": [
         "http://localhost:3211/",
         "http://localhost:3211/quickstart",
@@ -20,6 +20,7 @@
       "assertMatrix": [
         {
           "matchingUrlPattern": "^(?!.*/api-reference/overview).*$",
+          "aggregationMethod": "median",
           "assertions": {
             "categories:accessibility": [
               "error",
@@ -67,6 +68,7 @@
         },
         {
           "matchingUrlPattern": ".*/api-reference/overview$",
+          "aggregationMethod": "median",
           "assertions": {
             "categories:accessibility": [
               "error",
