@@ -1,3 +1,4 @@
+import { remarkMdxMermaid } from 'fumadocs-core/mdx-plugins';
 import { llms, loader } from 'fumadocs-core/source';
 import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
 import { docsContentRoute, docsImageRoute, docsRoute } from './shared';
@@ -10,6 +11,7 @@ const docs = defineDocs({
   docs: {
     schema: pageSchema,
     mdxOptions: applyMdxPreset({
+      remarkPlugins: [remarkMdxMermaid],
       rehypeCodeOptions: {
         themes: { light: 'github-light-high-contrast', dark: 'github-dark-high-contrast' },
         // The light theme's comment grey is just below WCAG AA on the code background.
