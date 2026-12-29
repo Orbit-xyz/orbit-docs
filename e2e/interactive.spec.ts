@@ -1,4 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
+import { hydrated } from './hydrated';
 
 const RPC = 'https://soroban-testnet.stellar.org/**';
 const SUBSCRIBER = 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7';
@@ -37,11 +38,7 @@ const returning = (xdr: string) => ({
 
 async function inspect(page: Page, subscriber = SUBSCRIBER) {
   await page.goto('/contracts/get-vault', { waitUntil: 'networkidle' });
-  // React clears anything typed before it takes over the inputs.
-  await page.waitForFunction(() =>
-    Object.keys(document.querySelector('#vi-user') ?? {}).some((key) => key.startsWith('__reactProps')),
-  );
-  await page.locator('#vi-user').fill(subscriber);
+  await (await hydrated(page.locator('#vi-user'))).fill(subscriber);
   await page.locator('#vi-merchant').fill(MERCHANT);
   await page.getByRole('button', { name: 'Inspect Vault on Testnet' }).click();
 }
