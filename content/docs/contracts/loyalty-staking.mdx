@@ -1,0 +1,93 @@
+---
+title: "Loyalty staking"
+description: "A subscriber locks tokens and gets a discount on recurring payments."
+entrypoints:
+  - configure_loyalty_tiers
+  - get_loyalty_tiers
+  - stake_loyalty_tokens
+  - unstake_loyalty_tokens
+  - get_loyalty_stake
+---
+
+The merchant publishes discount tiers. A subscriber who locks enough tokens pays less on each pull. To reward customers by how long they have subscribed instead, use [`configure_vault_loyalty_schedule`](/contracts/vault-controls#configure_vault_loyalty_schedule).
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+<Warning>
+  Test this on your own deployment before you offer real discounts. Read `stake_loyalty_tokens` and `loyalty_discount_bps` in `lib.rs` to see exactly which stakes count.
+</Warning>
+
+## configure_loyalty_tiers
+
+```rust
+pub fn configure_loyalty_tiers(env: Env, merchant: Address, tiers: Vec<LoyaltyTier>)
+```
+
+**Auth:** `merchant.require_auth()`.
+
+```rust
+pub struct LoyaltyTier {
+    pub min_lock_amount: i128,  // raw units the subscriber must lock
+    pub discount_bps: u32,      // 1000 is 10%
+}
+```
+
+From 1 to 10 tiers. The order does not matter, because the best tier the stake reaches is used. Calling it again replaces every tier. There is no function to remove them all.
+
+Keep `discount_bps` below `10000`. The contract accepts 10000 (100%), but `pull_funds` then fails, because it never settles a payment of zero.
+
+Publishes [`loyalty_tiers_configured`](/contracts/events#loyalty_tiers_configured).
+
+## stake_loyalty_tokens
+
+```rust
+pub fn stake_loyalty_tokens(env: Env, user: Address, token: Address, amount: i128, lock_duration_seconds: u64)
+```
+
+**Auth:** `user.require_auth()`, which also covers the token transfer. No allowance is needed.
+
+Moves `amount` into the contract until the lock ends. A subscriber has **one stake** for the whole contract, not one per merchant. To change it, unstake first. Publishes [`loyalty_staked`](/contracts/events#loyalty_staked).
+
+The discount applies from the next pull and lasts until the subscriber unstakes, even after the lock has ended. If the vault also has a loyalty schedule, the larger discount is used. They are not added together.
+
+## unstake_loyalty_tokens
+
+```rust
+pub fn unstake_loyalty_tokens(env: Env, user: Address)
+```
+
+**Auth:** `user.require_auth()`. Returns the whole stake once the lock has ended. Publishes [`loyalty_unstaked`](/contracts/events#loyalty_unstaked).
+
+## get_loyalty_tiers
+
+```rust
+pub fn get_loyalty_tiers(env: Env, merchant: Address) -> Option<Vec<LoyaltyTier>>
+```
+
+## get_loyalty_stake
+
+```rust
+pub fn get_loyalty_stake(env: Env, user: Address) -> Option<LoyaltyStake>
+```
+
+**Auth:** none for both. Read-only. `LoyaltyStake` has `token`, `amount` and `lock_until`, a Unix time.
+
+## Errors
+
+| Message | Entrypoint | Cause |
+|---|---|---|
+| `tiers must not be empty` | `configure_loyalty_tiers` | No tiers |
+| `too many loyalty tiers` | `configure_loyalty_tiers` | More than 10 |
+| `min_lock_amount must be positive` | `configure_loyalty_tiers` | Zero or negative amount |
+| `discount_bps out of range` | `configure_loyalty_tiers` | Not from 1 to 10000 |
+| `amount must be positive` | `stake_loyalty_tokens` | Zero or negative amount |
+| `lock_duration_seconds must be positive` | `stake_loyalty_tokens` | The lock is 0 seconds |
+| `Loyalty stake already active` | `stake_loyalty_tokens` | Unstake first |
+| `No loyalty stake` | `unstake_loyalty_tokens` | Nothing is staked |
+| `Loyalty tokens are still locked` | `unstake_loyalty_tokens` | Wait until `lock_until` |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+Checked against `lib.rs` at `3905bcc`: [lines 5984 to 6084](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L5984-L6084), [lines 7076 to 7100](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L7076-L7100).

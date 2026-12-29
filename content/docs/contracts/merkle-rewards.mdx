@@ -1,0 +1,112 @@
+---
+title: "Merkle rewards"
+description: "Publish one hash for a list of rewards and let each recipient claim their own."
+entrypoints:
+  - set_reward_root
+  - claim_reward
+  - is_reward_claimed
+  - get_reward_root
+  - get_reward_admin
+---
+
+Use this to pay many people once, such as an airdrop or a referral bonus. For salaries, use [Merkle payroll](/contracts/merkle-payroll), which locks the money first and supports many payrolls.
+
+| | Merkle rewards | Merkle payroll |
+|---|---|---|
+| Lists at a time | One for the whole contract | Any number |
+| Money | Stays in the admin's wallet until claimed | Locked in the contract |
+| Claims per address | One, ever | One per payment |
+| Deadline | None | Set by the sender |
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+<Warning>
+  An address can claim **once for the life of the contract**, not once per list. After it has claimed, a new root cannot pay it again. Put everything a person should get in one leaf.
+</Warning>
+
+## set_reward_root
+
+```rust
+pub fn set_reward_root(env: Env, admin: Address, token: Address, root: BytesN<32>)
+```
+
+**Auth:** the reward admin.
+
+The first call sets the reward admin. If the contract has a [protocol admin](/contracts/protocol-admin), it must be that address. If not, the first caller gets the role. It cannot be changed later, even when the protocol admin changes.
+
+Calling it again replaces the root and the token. Proofs for the old root stop working. Publishes [`reward_root_set`](/contracts/events#reward_root_set).
+
+Claims are paid from the reward admin's wallet, so the admin must approve Orbit on the token for the total. A claim fails while that allowance or balance is too low, and can be tried again later.
+
+## claim_reward
+
+```rust
+pub fn claim_reward(env: Env, claimant: Address, amount: i128, proof: Vec<BytesN<32>>)
+```
+
+**Auth:** `claimant.require_auth()`.
+
+`amount` must be exactly the amount in the leaf. Publishes [`reward_claimed`](/contracts/events#reward_claimed).
+
+### Leaves are different from Merkle payroll
+
+```text
+leaf = SHA256("orbit:reward:leaf:v1" || length || address || amount)
+```
+
+| Part | Encoding |
+|---|---|
+| `orbit:reward:leaf:v1` | 20 ASCII bytes |
+| `length` | Length of the next part, 4 bytes, big-endian. 44 for a `G...` account |
+| `address` | XDR of the address `ScVal` |
+| `amount` | 16 bytes, big-endian |
+
+```ts
+import { Address, hash } from "@stellar/stellar-sdk";
+
+function rewardLeaf(claimant: string, amount: bigint): Buffer {
+  const address = new Address(claimant).toScVal().toXDR();
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(address.length);
+  const units = Buffer.from(amount.toString(16).padStart(32, "0"), "hex");
+  return Buffer.from(hash(Buffer.concat([Buffer.from("orbit:reward:leaf:v1"), length, address, units])));
+}
+```
+
+Pairs are hashed in ascending byte order, [as in Merkle payroll](/payroll/merkle-payroll#how-the-tree-is-built). The proof generator on that page makes payroll leaves, so its proofs do not work here.
+
+## is_reward_claimed
+
+```rust
+pub fn is_reward_claimed(env: Env, claimant: Address) -> bool
+```
+
+## get_reward_root
+
+```rust
+pub fn get_reward_root(env: Env) -> Option<BytesN<32>>
+```
+
+## get_reward_admin
+
+```rust
+pub fn get_reward_admin(env: Env) -> Option<Address>
+```
+
+**Auth:** none for all three. Read-only.
+
+## Errors
+
+| Error | Entrypoint | Cause |
+|---|---|---|
+| `305` | `set_reward_root` | The root is all zeros |
+| `304` | `set_reward_root` | The caller is not the reward admin |
+| `303` | `claim_reward` | The amount is zero or negative |
+| `302` | `claim_reward` | No root is set |
+| `300` | `claim_reward` | Wrong address, amount or proof for the current root |
+| `301` | `claim_reward` | This address has claimed before |
+| `Error(Contract, #9)` or `#10` (SAC) | `claim_reward` | The reward admin's allowance or balance is too low |
+
+Checked against `lib.rs` at `3905bcc`: [lines 5409 to 5542](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L5409-L5542), [lines 7440 to 7489](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L7440-L7489).

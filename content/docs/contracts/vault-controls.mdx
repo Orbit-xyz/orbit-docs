@@ -1,0 +1,205 @@
+---
+title: "Vault controls"
+description: "Change a vault, limit its spending, set cancellation terms, and report or clean up unpaid vaults."
+entrypoints:
+  - update_vault
+  - switch_vault_plan
+  - configure_vault_rate_limit
+  - get_vault_rate_limit
+  - configure_cancellation_terms
+  - configure_vault_loyalty_schedule
+  - record_failed_pull
+  - bump_vault_ttl
+  - prune_vault
+---
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+## Change the terms
+
+Three functions change the price and interval. They differ in who signs and in when the next pull is due.
+
+| | [`update_vault_terms`](/contracts/update-vault-terms) | `update_vault` | `switch_vault_plan` |
+|---|---|---|---|
+| Who signs | Subscriber only | Both | Subscriber only |
+| New terms | Any | Any | A plan the merchant published |
+| Interval given in | Seconds | Ledgers | Taken from the plan |
+| Next pull | Counted from the last pull | One full new interval from now | Counted from the last pull |
+
+### update_vault
+
+```rust
+pub fn update_vault(env: Env, user: Address, merchant: Address, new_amount: i128, new_interval_ledgers: u64)
+```
+
+**Auth:** `user.require_auth()` and `merchant.require_auth()`.
+
+<ParamField path="new_interval_ledgers" type="u64" required>
+  The new interval in **ledgers**, not seconds. The contract stores it as `new_interval_ledgers * 5` seconds. 30 days is `518400`.
+</ParamField>
+
+The billing clock restarts now, so the time since the last pull is not billed. This also applies to a vault that was never pulled: its first payment, which was due at once, now waits a full interval. Publishes [`v_upd`](/contracts/events#v_upd).
+
+### switch_vault_plan
+
+```rust
+pub fn switch_vault_plan(env: Env, user: Address, plan_id: String)
+```
+
+**Auth:** `user.require_auth()`.
+
+Moves the vault to another plan from [`register_plan`](/contracts/register-plan). The plan must be active and use the same token, and the vault must be with the plan's merchant. The last pull time stays, so switching cannot delay a payment. Moving to a shorter interval can make the next pull due at once. Publishes [`vault_plan_switched`](/contracts/events#vault_plan_switched).
+
+The allowance does not change. If the new plan costs more, approve a larger one.
+
+## Limit spending per period
+
+### configure_vault_rate_limit
+
+```rust
+pub fn configure_vault_rate_limit(env: Env, user: Address, merchant: Address, window_duration_ledgers: u32, max_cumulative_amount: i128)
+```
+
+**Auth:** `user.require_auth()`.
+
+<ParamField path="window_duration_ledgers" type="u32" required>
+  Length of the window, in ledgers of about 5 seconds. At least 1.
+</ParamField>
+
+<ParamField path="max_cumulative_amount" type="i128" required>
+  The most `pull_funds` can take in one window, in raw token units. At least 1.
+</ParamField>
+
+A `pull_funds` that would go over fails with `310`. After the window ends, the next pull starts a new one with nothing spent. Calling this function again also starts a new window.
+
+There is no function to remove a limit, and cancelling the vault does not remove it. A new vault for the same pair starts with the old limit. To lift it, set a very large `max_cumulative_amount`.
+
+Publishes [`vault_rate_limit_configured`](/contracts/events#vault_rate_limit_configured), then [`rate_window_spent`](/contracts/events#rate_window_spent) on each pull.
+
+### get_vault_rate_limit
+
+```rust
+pub fn get_vault_rate_limit(env: Env, user: Address, merchant: Address) -> Option<VaultRateLimit>
+```
+
+**Auth:** none. Read-only.
+
+```rust
+pub struct VaultRateLimit {
+    pub window_duration_ledgers: u32,
+    pub max_cumulative_amount: i128,
+    pub window_start_ledger: u32,
+    pub window_spent: i128,       // not reset until the next pull
+}
+```
+
+## Agree on a minimum term
+
+### configure_cancellation_terms
+
+```rust
+pub fn configure_cancellation_terms(env: Env, user: Address, merchant: Address, min_commitment_ledgers: u64, early_cancellation_fee: i128)
+```
+
+**Auth:** `user.require_auth()` and `merchant.require_auth()`.
+
+If the subscriber cancels before `min_commitment_ledgers` have passed since the vault was **created**, the fee goes from their wallet to the merchant. After that, cancelling is free. A cancellation by the merchant never charges the fee.
+
+<Warning>
+  The fee is taken from the subscriber's token allowance. If the allowance or balance is too low, `cancel_vault` **fails** and the vault stays open. The subscriber can still stop all payments by setting the allowance to zero.
+</Warning>
+
+Publishes [`cancel_terms_set`](/contracts/events#cancel_terms_set). Charging the fee publishes [`early_cancel_fee`](/contracts/events#early_cancel_fee).
+
+## Reward long subscriptions
+
+### configure_vault_loyalty_schedule
+
+```rust
+pub fn configure_vault_loyalty_schedule(env: Env, user: Address, merchant: Address, tiers: Vec<LoyaltyDiscountTier>)
+```
+
+**Auth:** `merchant.require_auth()`.
+
+```rust
+pub struct LoyaltyDiscountTier {
+    pub cycle_count: u32,   // completed payments needed
+    pub discount_bps: u32,  // 1000 is 10%
+}
+```
+
+A tier applies from the payment **after** its `cycle_count` is reached. With one tier of 1 cycle and `2000`, a price of 100 is charged as 100, then 80 each time. The best tier reached is used. The vault's `amount_per_interval` does not change.
+
+Up to 10 tiers. `cycle_count` must rise from tier to tier, and `discount_bps` must be from 1 to 9999 and never fall. An empty list removes the discounts.
+
+Publishes [`loyalty_schedule_set`](/contracts/events#loyalty_schedule_set). Discounted pulls publish [`loyalty_discount_applied`](/contracts/events#loyalty_discount_applied), and reaching a tier publishes [`loyalty_milestone`](/contracts/events#loyalty_milestone).
+
+## Report a missed payment
+
+### record_failed_pull
+
+```rust
+pub fn record_failed_pull(env: Env, merchant: Address, user: Address)
+```
+
+**Auth:** `merchant.require_auth()`. Note the order: `merchant` comes first.
+
+If the payment is overdue, `payment_status` becomes `1` (grace period), or `2` (defaulted) once the grace period is over. If it is not overdue, or the vault is already defaulted or expired, nothing happens and the call still succeeds. See [grace periods](/subscriptions/free-trials-and-grace-periods).
+
+<Warning>
+  Do not call this before the first successful pull. A vault that was never pulled counts as overdue since 1970, so it goes straight to defaulted. The subscriber then has to cancel and start again.
+</Warning>
+
+Publishes [`payment_status_updated`](/contracts/events#payment_status_updated) when the vault is overdue.
+
+## Keep or remove the stored vault
+
+### bump_vault_ttl
+
+```rust
+pub fn bump_vault_ttl(env: Env, user: Address, merchant: Address)
+```
+
+**Auth:** none. Anyone can pay to keep a vault from being archived.
+
+Extends the storage of the vault and the contract, by the [usual rules](/contracts/overview#ttl-extension). If the vault does not exist, the call succeeds and does nothing. It does not cover metered or basket vaults. Publishes [`vault_ttl_bumped`](/contracts/events#vault_ttl_bumped).
+
+### prune_vault
+
+```rust
+pub fn prune_vault(env: Env, user: Address, merchant: Address, caller: Address)
+```
+
+**Auth:** `caller.require_auth()`. Any account can be the caller.
+
+Deletes a vault that can no longer be used. All of these must be true:
+
+- The vault has an `expiration_ledger`, and it passed more than `172800` ledgers (about 10 days) ago.
+- The lifetime cap is used up, **or** the subscriber's token allowance to Orbit is zero.
+
+A vault with status `4` (cancelled) can also be pruned, but no current function sets that status, because cancelling deletes the vault at once. Publishes [`pruned`](/contracts/events#pruned).
+
+## Errors
+
+| Error | Entrypoint | Cause |
+|---|---|---|
+| `Vault does not exist` | All except `bump_vault_ttl` and the rate limit functions | No fixed vault for this pair |
+| `new_amount must be positive` | `update_vault` | Zero or negative price |
+| `new_interval_ledgers must be greater than zero` | `update_vault` | The interval is 0 |
+| `Plan does not exist` | `switch_vault_plan` | Unknown `plan_id` |
+| `Plan is not active` | `switch_vault_plan` | The merchant deactivated it |
+| `Plan uses a different token` | `switch_vault_plan` | Cancel and create a new vault instead |
+| `window_duration_ledgers must be positive` | `configure_vault_rate_limit` | The window is 0 |
+| `max_cumulative_amount must be positive` | `configure_vault_rate_limit` | Zero or negative limit |
+| `Cancellation fee cannot be negative` | `configure_cancellation_terms` | Negative fee |
+| `Too many loyalty tiers` | `configure_vault_loyalty_schedule` | More than 10 |
+| `Loyalty cycle thresholds must increase` | `configure_vault_loyalty_schedule` | Wrong order, a repeat, or a `cycle_count` of 0 |
+| `Loyalty discount must be between 1 and 9999 basis points` | `configure_vault_loyalty_schedule` | Discount out of range |
+| `Loyalty discounts must not decrease` | `configure_vault_loyalty_schedule` | A later tier is worth less |
+| `Vault does not meet pruning criteria` | `prune_vault` | The vault is still usable, or expired too recently |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+Checked against `lib.rs` at `3905bcc`: [lines 3179 to 3290](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L3179-L3290), [lines 3336 to 3364](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L3336-L3364), [lines 3421 to 3512](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L3421-L3512), [lines 6442 to 6457](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L6442-L6457), [lines 7012 to 7069](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L7012-L7069).

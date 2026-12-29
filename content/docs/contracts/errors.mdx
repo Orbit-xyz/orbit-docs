@@ -102,7 +102,7 @@ Returned by `create_vault_delegated` and `batch_create_vaults_delegated`.
 | Trustline error (SAC) | `pull_funds`, `pull_metered_funds`, `batch_disburse`, `refund_subscriber` | Receiving `G...` account has no trustline | Add a trustline for the asset |
 | Arithmetic overflow | `pull_funds` | `last_pull + interval` overflows `u64` | Use a realistic `interval_seconds` |
 
-### Escrow and payroll messages
+### Messages on other pages
 
 These functions have their own tables, with the cause of every message:
 
@@ -116,6 +116,15 @@ These functions have their own tables, with the cause of every message:
 | Milestone escrow | `create_milestone_escrow` and the approve, dispute, resolve and settlement functions | [Milestone escrow errors](/contracts/milestone-escrow#errors) |
 | Milestone projects | The create, submit, review and release functions | [Milestone project errors](/contracts/milestone-projects#errors) |
 | Bounties | `create_bounty`, `commit_bounty_claim`, `reveal_bounty_claim`, `reclaim_expired_bounty` | [Bounty errors](/contracts/bounties#errors) |
+| Limits and setup fees | The create functions with limits or a setup fee, `configure_vault_limits` | [Limits and setup fee errors](/contracts/vault-options#errors) |
+| Vault controls | `update_vault`, `switch_vault_plan`, `configure_vault_rate_limit`, `configure_cancellation_terms`, `configure_vault_loyalty_schedule`, `prune_vault` | [Vault control errors](/contracts/vault-controls#errors) |
+| Signed vaults | The delegated and `..._with_signature` functions | [Signed vault errors](/contracts/signed-vaults#errors) |
+| Swap vaults | The router, create, configure and clear functions | [Swap vault errors](/contracts/swap-vaults#errors) |
+| Basket vaults | `create_basket_vault`, `pull_basket_funds` | [Basket vault errors](/contracts/basket-vaults#errors) |
+| Loyalty staking | The configure, stake and unstake functions | [Loyalty staking errors](/contracts/loyalty-staking#errors) |
+| Merkle rewards | `set_reward_root`, `claim_reward` | [Merkle reward errors](/contracts/merkle-rewards#errors) |
+| Yield strategy | The configure, deploy, redeem and unwind functions | [Yield errors](/contracts/yield#errors) |
+| Protocol admin | Admin transfer, upgrade, pause, fee and queued updates | [Protocol admin errors](/contracts/protocol-admin#errors) |
 
 ## Catch errors before signing
 

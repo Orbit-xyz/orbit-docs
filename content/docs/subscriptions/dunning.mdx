@@ -153,7 +153,15 @@ Cancelling here does **not** close the vault on-chain. The customer's money stay
 
 ## Dunning and the on-chain grace period
 
-These are two separate things. Dunning lives in the API. The [grace period](/subscriptions/free-trials-and-grace-periods) lives in the contract and only starts when the merchant calls `record_failed_pull`, which dunning never does.
+These are two separate things. Dunning lives in the API. The [grace period](/subscriptions/free-trials-and-grace-periods) lives in the contract and only starts when the merchant calls [`record_failed_pull`](/contracts/vault-controls#record_failed_pull), which dunning never does.
+
+| Vault `payment_status` | What it means for dunning |
+|---|---|
+| `0` active | The normal value, **also while dunning is running**. Retries can succeed |
+| `1` grace period | The merchant reported the missed payment. Retries still succeed until the grace period ends, and a paid retry sets it back to `0` |
+| `2` defaulted | The grace period ended. Every retry fails |
+
+A finished dunning run does not set `2`. It only changes the subscription in the API.
 
 If you use both, keep the grace period **longer** than your last dunning day. Once a vault is defaulted, every payment fails with `Vault is defaulted`, and dunning cannot recover it. The customer then has to cancel the vault and create a new one.
 

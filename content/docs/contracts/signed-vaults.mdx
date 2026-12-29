@@ -1,0 +1,197 @@
+---
+title: "Signed vaults"
+description: "A subscriber signs the vault terms, and someone else submits them and pays the network fee."
+entrypoints:
+  - get_user_nonce
+  - create_vault_with_signature
+  - cancel_vault_with_signature
+  - create_vault_delegated
+  - batch_create_vaults_delegated
+---
+
+Normally the subscriber submits their own transaction and needs XLM for the fee. Here they only sign a message, and a relayer submits it.
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+```mermaid
+sequenceDiagram
+  participant S as Subscriber
+  participant R as Relayer
+  participant O as Orbit
+  R->>O: get_user_nonce
+  O-->>R: nonce
+  R->>S: Terms, nonce and expiry
+  S->>S: Hash the terms and sign
+  S-->>R: Signature
+  R->>O: create_vault_delegated
+  O->>O: Check expiry, nonce and signature
+  O->>O: Raise the nonce, create the vault
+```
+
+| Function | Vaults per call | Valid until | Failures |
+|---|---|---|---|
+| `create_vault_delegated` | 1 | A ledger number | Typed codes |
+| `batch_create_vaults_delegated` | 1 to 20 | A ledger number | Typed codes |
+| `create_vault_with_signature` | 1 | A Unix time | String panics |
+| `cancel_vault_with_signature` | Cancels 1 | A Unix time | String panics |
+
+Use `create_vault_delegated` for new work, because callers can read its errors.
+
+## What to know first
+
+- **The signature does not approve the token.** Pulls also need the subscriber's token allowance to Orbit, which is a separate transaction.
+- **It must sign the raw 32-byte hash** with the account's own Ed25519 key. Wallet "sign message" features that follow SEP-53 add a prefix before hashing, so their signatures are rejected.
+- **Only `G...` accounts can sign.** Contract accounts cannot. The contract checks the account's master key and ignores any other signers on the account.
+- **One nonce per subscriber.** All four functions share it, and each success raises it by 1. Two messages signed with the same nonce cannot both be used.
+
+<Warning>
+  Anyone who has a valid signature can submit it until it expires. Show the subscriber the terms before they sign, and use a short expiry.
+</Warning>
+
+## get_user_nonce
+
+```rust
+pub fn get_user_nonce(env: Env, user: Address) -> u64
+```
+
+**Auth:** none. Read-only. `0` for a subscriber who has never signed.
+
+## create_vault_delegated
+
+```rust
+pub fn create_vault_delegated(env: Env, authorization: DelegatedVaultAuthorization, signature: BytesN<64>) -> Result<(), DelegatedAuthError>
+```
+
+**Auth:** the subscriber's signature. Anyone can submit.
+
+```rust
+pub struct DelegatedVaultAuthorization {
+    pub user: Address,
+    pub merchant: Address,
+    pub token: Address,
+    pub amount: i128,             // raw units per interval
+    pub interval_ledgers: u32,    // stored as interval_ledgers * 5 seconds
+    pub nonce: u64,               // must equal get_user_nonce(user)
+    pub expiry_ledger: u32,       // last ledger at which it is valid
+}
+```
+
+Creates the same vault as [`create_vault`](/contracts/create-vault). Publishes `vault_created` and [`vault_delegated`](/contracts/events#vault_delegated).
+
+### Build the signature
+
+```ts
+import { Address, Keypair, Networks, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+
+const ORBIT = "C...";        // your deployment
+const authorization = nativeToScVal(
+  {
+    amount: 290000000n,
+    expiry_ledger: 9000000,
+    interval_ledgers: 518400, // 30 days
+    merchant: MERCHANT,
+    nonce: 3n,                // from get_user_nonce
+    token: TOKEN,
+    user: subscriber.publicKey(),
+  },
+  {
+    type: {
+      amount: ["symbol", "i128"],
+      expiry_ledger: ["symbol", "u32"],
+      interval_ledgers: ["symbol", "u32"],
+      merchant: ["symbol", "address"],
+      nonce: ["symbol", "u64"],
+      token: ["symbol", "address"],
+      user: ["symbol", "address"],
+    },
+  },
+);
+
+const digest = hash(
+  Buffer.concat([
+    new Address(ORBIT).toScVal().toXDR(),
+    hash(Buffer.from(Networks.TESTNET)),
+    xdr.ScVal.scvSymbol("create_vault_delegated").toXDR(),
+    authorization.toXDR(),
+  ]),
+);
+const signature = subscriber.sign(digest); // subscriber is a Keypair
+```
+
+Keep the struct keys in alphabetical order. The contract hashes the same bytes, so any other order gives a signature it rejects.
+
+## batch_create_vaults_delegated
+
+```rust
+pub fn batch_create_vaults_delegated(env: Env, authorizations: Vec<DelegatedVaultAuth>) -> Result<u32, DelegatedAuthError>
+```
+
+**Auth:** one signature per entry. Returns the number of vaults created.
+
+`DelegatedVaultAuth` has the fields above plus `signature: BytesN<64>`. One bad entry cancels the whole batch. If the same subscriber appears twice, their entries need nonces in order.
+
+The message is **not** the same as for a single vault, so signatures cannot be moved between the two functions. Hash these, joined in this order:
+
+| Part | Encoding |
+|---|---|
+| Orbit contract address | XDR of the `ScVal` |
+| Network id | 32 bytes, SHA-256 of the passphrase |
+| `batch_create_vaults_delegated` | XDR of the `ScVal` symbol |
+| `user`, `merchant`, `token` | XDR of each `ScVal` |
+| `amount` | 16 bytes, big-endian |
+| `interval_ledgers` | 4 bytes, big-endian |
+| `nonce` | 8 bytes, big-endian |
+| `expiry_ledger` | 4 bytes, big-endian |
+
+## create_vault_with_signature
+
+```rust
+pub fn create_vault_with_signature(env: Env, user: Address, merchant: Address, token: Address, amount_per_interval: i128, interval_seconds: u64, deadline: u64, signature: BytesN<64>)
+```
+
+**Auth:** the subscriber's signature. `deadline` is the last Unix time at which it is valid.
+
+The nonce is not a parameter. The contract uses the current one, so a wrong nonce shows up as a bad signature. Hash these, joined in this order:
+
+| Part | Encoding |
+|---|---|
+| Orbit contract address | XDR of the `ScVal` |
+| Network id | 32 bytes, SHA-256 of the passphrase |
+| Nonce | 8 bytes, big-endian |
+| `create_vault` | XDR of the `ScVal` symbol, without `_with_signature` |
+| `user`, `merchant`, `token` | XDR of each `ScVal` |
+| `amount_per_interval` | 16 bytes, big-endian |
+| `interval_seconds` | 8 bytes, big-endian |
+| `deadline` | 8 bytes, big-endian |
+
+Publishes `vault_created` and [`vault_created_delegated`](/contracts/events#vault_created_delegated).
+
+## cancel_vault_with_signature
+
+```rust
+pub fn cancel_vault_with_signature(env: Env, user: Address, merchant: Address, deadline: u64, signature: BytesN<64>)
+```
+
+**Auth:** the subscriber's signature.
+
+Does the same as [`cancel_vault`](/contracts/cancel-vault), including any [early cancellation fee](/contracts/vault-controls#configure_cancellation_terms). The message is the one above with the symbol `cancel_vault`, and only `user` and `merchant` between the symbol and the deadline.
+
+## Errors
+
+| Error | Entrypoint | Cause |
+|---|---|---|
+| `1` `InvalidSignature` | Delegated functions | The subscriber is not a `G...` account |
+| `2` `InvalidNonce` | Delegated functions | Already used, or not the current nonce |
+| `3` `SignatureExpired` | Delegated functions | The ledger is past `expiry_ledger` |
+| `4` `InvalidAuthorization` | Delegated functions | Amount or interval not positive, or a batch that is empty or larger than 20 |
+| Host crypto error | All | The signature does not match the message. Check the network, contract, nonce and field order |
+| `Signature expired` | `..._with_signature` | The time is past `deadline` |
+| `User must be an account address` | `..._with_signature` | The subscriber is not a `G...` account |
+| `Vault already exists` | Create functions | Cancel the old vault first |
+| `Vault does not exist` | `cancel_vault_with_signature` | Nothing to cancel |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+Checked against `lib.rs` at `3905bcc`: [lines 114 to 154](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L114-L154), [lines 6085 to 6288](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L6085-L6288), [lines 7102 to 7194](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L7102-L7194), [lines 7266 to 7317](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L7266-L7317).

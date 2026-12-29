@@ -5,6 +5,7 @@ entrypoints:
   - create_metered_vault
   - create_elastic_metered_vault
   - get_metered_vault
+  - get_metered_elasticity
 ---
 
 ```rust
@@ -67,7 +68,11 @@ Creation does not set the token allowance. Before the merchant pulls funds, the 
 | `current_epoch_start` | Ledger timestamp when the current epoch began. |
 | `epoch_spent` | Amount already pulled in the current epoch. |
 
-For an elastic vault, `get_metered_elasticity(user, merchant)` returns the overdraft percentage, any carried overdraft, and the current epoch's overdraft.
+```rust
+pub fn get_metered_elasticity(env: Env, user: Address, merchant: Address) -> Option<ElasticityData>
+```
+
+For an elastic vault, this returns the overdraft percentage, any carried overdraft, and the current epoch's overdraft.
 
 ## Errors
 

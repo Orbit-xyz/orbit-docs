@@ -12,4 +12,6 @@ strkeys
 timelocked
 trustline
 trustlines
+unstake
+unstakes
 WCAG

@@ -12,9 +12,9 @@ State-changing entrypoints publish events when they succeed. Some feature calls 
 | Event | Published by | Topics | Data |
 |---|---|---|---|
 | `vault_created` | No-trial vault creation entrypoints, including [`create_vault`](/contracts/create-vault) and [`create_vault_with_grace_period`](/contracts/create-vault-with-grace-period) | `(vault_created, user, merchant)` | `(token, amount_per_interval, interval_seconds, trial_end_timestamp, setup_fee)` |
-| `trial_vault_created` | [`create_vault_with_trial`](/contracts/create-vault-with-trial) and `create_vault_trial_setup_fee` | `(trial_vault_created, user, merchant)` | `(token, amount_per_interval, interval_seconds, trial_end_timestamp, setup_fee)` |
+| `trial_vault_created` | [`create_vault_with_trial`](/contracts/create-vault-with-trial) and [`create_vault_trial_setup_fee`](/contracts/vault-options#create_vault_trial_setup_fee) | `(trial_vault_created, user, merchant)` | `(token, amount_per_interval, interval_seconds, trial_end_timestamp, setup_fee)` |
 | `funds_pulled` | [`pull_funds`](/contracts/pull-funds) | `(funds_pulled, user, merchant)` | `(amount_per_interval, timestamp)` |
-| `payment_status_updated` | `record_failed_pull` | `(payment_status_updated, user, merchant)` | `(payment_status, timestamp)` |
+| `payment_status_updated` | [`record_failed_pull`](/contracts/vault-controls#record_failed_pull) | `(payment_status_updated, user, merchant)` | `(payment_status, timestamp)` |
 | `metered_vault_created` | [`create_metered_vault`](/contracts/create-metered-vault), including via `create_elastic_metered_vault` | `(metered_vault_created, user, merchant)` | `(token, max_amount_per_interval, interval_seconds)` |
 | `elasticity_configured` | [`create_elastic_metered_vault`](/contracts/create-metered-vault) | `(elasticity_configured, user, merchant)` | `overdraft_percentage` |
 | `metered_funds_pulled` | [`pull_metered_funds`](/contracts/pull-metered-funds) | `(metered_funds_pulled, user, merchant)` | `(amount, epoch_spent, max_amount_per_interval)` |
@@ -53,6 +53,46 @@ State-changing entrypoints publish events when they succeed. Some feature calls 
 | `bounty_created` | [`create_bounty`](/contracts/bounties) | `(bounty_created, bounty_id)` | `(creator, amount)` |
 | `bounty_committed` | [`commit_bounty_claim`](/contracts/bounties#commit_bounty_claim) | `(bounty_committed, bounty_id)` | `claimant` |
 | `bounty_claimed` | [`reveal_bounty_claim`](/contracts/bounties#reveal_bounty_claim) | `(bounty_claimed, bounty_id)` | `(claimant, amount)` |
+| `vault_limits_configured` | [`create_vault_with_limits`](/contracts/vault-options#create_vault_with_limits) and [`configure_vault_limits`](/contracts/vault-options#configure_vault_limits) | `(vault_limits_configured, user, merchant)` | `(expiration_ledger, lifetime_cap_amount)` |
+| `vault_expired` | `pull_funds` and `batch_pull_funds`, when the [lifetime cap](/contracts/vault-options) is used up | `(vault_expired, user, merchant)` | `(total_pulled_amount, ledger)` |
+| `v_upd` | [`update_vault`](/contracts/vault-controls#update_vault) | `(v_upd, user, merchant)` | `(new_amount, new_interval_ledgers)` |
+| `vault_plan_switched` | [`switch_vault_plan`](/contracts/vault-controls#switch_vault_plan) | `(vault_plan_switched, user, merchant)` | `(plan_id, amount_per_interval, interval_seconds)` |
+| `vault_rate_limit_configured` | [`configure_vault_rate_limit`](/contracts/vault-controls#configure_vault_rate_limit) | `(vault_rate_limit_configured, user, merchant)` | `(window_duration_ledgers, max_cumulative_amount)` |
+| `rate_window_spent` | `pull_funds`, when the vault has a [rate limit](/contracts/vault-controls#configure_vault_rate_limit) | `(rate_window_spent, user, merchant)` | `(window_spent, max_cumulative_amount, ledger)` |
+| `cancel_terms_set` | [`configure_cancellation_terms`](/contracts/vault-controls#configure_cancellation_terms) | `(cancel_terms_set, user, merchant)` | `(min_commitment_ledgers, early_cancellation_fee)` |
+| `early_cancel_fee` | The subscriber's cancel functions, during the [minimum term](/contracts/vault-controls#configure_cancellation_terms) | `(early_cancel_fee, user, merchant)` | `early_cancellation_fee` |
+| `loyalty_schedule_set` | [`configure_vault_loyalty_schedule`](/contracts/vault-controls#configure_vault_loyalty_schedule) | `(loyalty_schedule_set, user, merchant)` | `tier_count` |
+| `loyalty_discount_applied` | `pull_funds` and `batch_pull_funds`, when a discount applies | `(loyalty_discount_applied, user, merchant)` | `(discount_bps, amount)` |
+| `loyalty_milestone` | `pull_funds` and `batch_pull_funds`, when a tier is reached | `(loyalty_milestone, user, merchant)` | `(cycle_count, discount_bps)` |
+| `vault_ttl_bumped` | [`bump_vault_ttl`](/contracts/vault-controls#bump_vault_ttl) | `(vault_ttl_bumped, user, merchant)` | `(threshold, extend_to)` |
+| `pruned` | [`prune_vault`](/contracts/vault-controls#prune_vault) | `(pruned, user, merchant)` | `()` |
+| `vault_delegated` | [Both delegated create functions](/contracts/signed-vaults#create_vault_delegated) | `(vault_delegated, user, merchant)` | `(token, amount, interval_ledgers, nonce)` |
+| `vault_created_delegated` | [`create_vault_with_signature`](/contracts/signed-vaults#create_vault_with_signature) | `(vault_created_delegated, user, merchant)` | `(token, amount_per_interval, interval_seconds, deadline)` |
+| `vault_swap_configured` | [`create_vault_with_swap`](/contracts/swap-vaults#create_vault_with_swap) | `(vault_swap_configured, user, merchant)` | `(payment_token, settlement_token, max_input_amount)` |
+| `basket_vault_created` | [`create_basket_vault`](/contracts/basket-vaults#create_basket_vault) | `(basket_vault_created, user, merchant)` | `(tokens, amounts, interval_seconds)` |
+| `basket_funds_pulled` | [`pull_basket_funds`](/contracts/basket-vaults#pull_basket_funds) | `(basket_funds_pulled, user, merchant)` | `(timestamp, token_count)` |
+| `admin_set` | [`set_admin`](/contracts/protocol-admin#set_admin) | `(admin_set, admin)` | `()` |
+| `admin_proposed` | [`propose_admin`](/contracts/protocol-admin#propose_admin) | `(admin_proposed, current_admin)` | `new_admin` |
+| `admin_transferred` | [`claim_admin`](/contracts/protocol-admin#claim_admin) | `(admin_transferred, old_admin)` | `new_admin` |
+| `upgraded` | [`upgrade`](/contracts/protocol-admin#upgrade-the-contract) | `(upgraded, admin)` | `()` |
+| `paused` | [`pause`](/contracts/protocol-admin#pause) | `(paused, admin)` | `paused_at` |
+| `unpaused` | [`unpause`](/contracts/protocol-admin#unpause) | `(unpaused, admin)` | `timestamp` |
+| `pause_reclaim` | [`reclaim_paused_vault`](/contracts/protocol-admin#reclaim_paused_vault) | `(pause_reclaim, user, pull_id)` | `amount` |
+| `pause_reclaim_holds_open` | [`reclaim_paused_vault`](/contracts/protocol-admin#reclaim_paused_vault) | `(pause_reclaim_holds_open, user, merchant)` | `pull_ids` |
+| `vault_reclaimed_after_pause` | [`reclaim_paused_vault`](/contracts/protocol-admin#reclaim_paused_vault) | `(vault_reclaimed_after_pause, user, merchant)` | `timestamp` |
+| `protocol_fee_set` | [`set_protocol_fee`](/contracts/protocol-admin#set_protocol_fee) | `(protocol_fee_set, admin)` | `(fee_bps, treasury)` |
+| `fee` | `batch_disburse`, when a [protocol fee](/contracts/protocol-admin#set_protocol_fee) is set | `(fee, treasury)` | `fee` |
+| `param_queued` | [`queue_param_update`](/contracts/protocol-admin#queue_param_update) | `(param_queued, param_name)` | `(queued_at, execute_after)` |
+| `param_executed` | [`execute_param_update`](/contracts/protocol-admin#execute_param_update) | `(param_executed, param_name)` | `(queued_at, executed_at)` |
+| `reward_root_set` | [`set_reward_root`](/contracts/merkle-rewards#set_reward_root) | `(reward_root_set, admin)` | `(token, root)` |
+| `reward_claimed` | [`claim_reward`](/contracts/merkle-rewards#claim_reward) | `(reward_claimed, claimant)` | `(token, amount)` |
+| `loyalty_tiers_configured` | [`configure_loyalty_tiers`](/contracts/loyalty-staking#configure_loyalty_tiers) | `(loyalty_tiers_configured, merchant)` | `tiers` |
+| `loyalty_staked` | [`stake_loyalty_tokens`](/contracts/loyalty-staking#stake_loyalty_tokens) | `(loyalty_staked, user)` | `(token, amount, lock_until)` |
+| `loyalty_unstaked` | [`unstake_loyalty_tokens`](/contracts/loyalty-staking#unstake_loyalty_tokens) | `(loyalty_unstaked, user)` | `(token, amount)` |
+| `yield_strategy_configured` | [`configure_yield_strategy`](/contracts/yield#configure_yield_strategy) | `(yield_strategy_configured, admin)` | `(yield_pool, token, liquidity_buffer)` |
+| `capital_deployed` | [`deploy_idle_capital`](/contracts/yield#deploy_idle_capital) | `(capital_deployed, token)` | `(amount, total_deployed)` |
+| `principal_redeemed` | [`redeem_yield_principal`](/contracts/yield#redeem_yield_principal) | `(principal_redeemed, token)` | `(principal, received, yield_earned)` |
+| `emergency_yield_unwind` | [`emergency_unwind_yield`](/contracts/yield#emergency_unwind_yield) | `(emergency_yield_unwind, admin)` | `(token, recovered, shortfall)` |
 
 ## Decode a transaction
 
@@ -289,6 +329,166 @@ Someone committed to an answer. The data is a single `Address`.
 ### `bounty_claimed`
 
 The reward was paid.
+
+### `vault_limits_configured`
+
+The limits now in force. `0` means no expiry and `-1` means no cap.
+
+### `vault_expired`
+
+The last payment the cap allows was made.
+
+### `v_upd`
+
+Both sides agreed new terms. The interval is in ledgers, unlike `vault_terms_updated`, which uses seconds.
+
+### `vault_plan_switched`
+
+The subscriber moved to another published plan.
+
+### `vault_rate_limit_configured`
+
+A spending window was set or replaced.
+
+### `rate_window_spent`
+
+How much of the current window is used after this pull.
+
+### `cancel_terms_set`
+
+Both sides agreed a minimum term.
+
+### `early_cancel_fee`
+
+The fee was paid to the merchant. The data is a single `i128`.
+
+### `loyalty_schedule_set`
+
+The merchant set discounts for long subscriptions. The data is a single `u32`, and `0` means they were removed.
+
+### `loyalty_discount_applied`
+
+`amount` is what was charged after the discount, in raw units.
+
+### `loyalty_milestone`
+
+The discount starts with the next payment.
+
+### `vault_ttl_bumped`
+
+Storage was extended. Both values are in ledgers.
+
+### `pruned`
+
+An unusable vault was deleted.
+
+### `vault_delegated`
+
+Published next to `vault_created`. `nonce` is the one that was used up.
+
+### `vault_created_delegated`
+
+Published next to `vault_created`.
+
+### `vault_swap_configured`
+
+The vault converts tokens on each pull.
+
+### `basket_vault_created`
+
+`tokens` and `amounts` are lists in the same order.
+
+### `basket_funds_pulled`
+
+Every token in the basket was paid.
+
+### `admin_set`
+
+The first admin was set. `upgrade`, `pause`, `unpause` and `set_protocol_fee` can publish it too.
+
+### `admin_proposed`
+
+The data is a single `Address`. Nothing has changed yet.
+
+### `admin_transferred`
+
+The data is a single `Address`.
+
+### `upgraded`
+
+The contract runs new code from the next call.
+
+### `paused`
+
+The data is a single Unix time. If the protocol was already paused, it is the original time.
+
+### `unpaused`
+
+The data is a single Unix time.
+
+### `pause_reclaim`
+
+One held pull was returned to the subscriber. The data is a single `i128`.
+
+### `pause_reclaim_holds_open`
+
+The held pulls that stay in dispute. The data is a list of `u64`.
+
+### `vault_reclaimed_after_pause`
+
+The subscriber finished leaving. The data is a single Unix time.
+
+### `protocol_fee_set`
+
+`0` turns the fee off.
+
+### `fee`
+
+The data is a single `i128` in raw units.
+
+### `param_queued`
+
+Both values are Unix times.
+
+### `param_executed`
+
+The entry was removed. No setting changes.
+
+### `reward_root_set`
+
+A new reward list replaced the old one.
+
+### `reward_claimed`
+
+The reward was paid.
+
+### `loyalty_tiers_configured`
+
+The data is the list of tiers.
+
+### `loyalty_staked`
+
+`lock_until` is a Unix time.
+
+### `loyalty_unstaked`
+
+The stake was returned.
+
+### `yield_strategy_configured`
+
+The strategy was set or changed.
+
+### `capital_deployed`
+
+Spare balance was lent to the pool.
+
+### `principal_redeemed`
+
+`received` is `principal` plus `yield_earned`.
+
+### `emergency_yield_unwind`
+
+`shortfall` is principal that did not come back.
 
 ## Only on success
 

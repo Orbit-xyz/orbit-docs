@@ -171,6 +171,9 @@ It checks the deadline, the nonce and the signature, then calls [`batch_disburse
 | `deadline exceeded` | `batch_disburse_multisig`, `batch_disburse_delegated` | The ledger is past the limit |
 | `invalid nonce` | `batch_disburse_multisig`, `batch_disburse_delegated` | The sender's nonce changed |
 | `insufficient signatures` | `batch_disburse_multisig` | Fewer signatures than `required_approvals` |
+| `insufficient valid signatures` | `batch_disburse_multisig` | A second check on the same count, after every signature is verified |
+| `public key must be 32 bytes` | `batch_disburse_delegated` | `public_key` has another length |
+| `signature must be 64 bytes` | `batch_disburse_delegated` | `signature` has another length |
 | `signer not authorized` | `batch_disburse_multisig` | A signer is not an approver |
 | `duplicate signer` | `batch_disburse_multisig` | A signer appears twice |
 | `User must be an account address` | `batch_disburse_multisig` | A signer is a contract, which has no Ed25519 key |

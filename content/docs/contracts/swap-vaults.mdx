@@ -1,0 +1,137 @@
+---
+title: "Swap vaults"
+description: "The subscriber pays in one token and the merchant receives another."
+entrypoints:
+  - approve_swap_router
+  - revoke_swap_router
+  - create_vault_with_swap
+  - configure_swap
+  - clear_swap
+---
+
+A swap vault is a normal vault with a router attached. On each pull the router turns the subscriber's token into the merchant's token, and the merchant always receives the exact price.
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+```mermaid
+sequenceDiagram
+  participant M as Merchant
+  participant O as Orbit
+  participant S as Subscriber
+  participant R as Router
+  M->>O: pull_funds
+  O->>S: Take max_input_amount in the payment token
+  O->>R: Swap for the exact price
+  R-->>O: Settlement token and unused input
+  O->>M: The exact price
+  O->>S: Unused input
+```
+
+If the swap needs more than `max_input_amount`, the whole pull fails and nobody pays.
+
+<Warning>
+  Each pull uses up `max_input_amount` of the subscriber's **allowance**, even when part of the money is returned. For 12 payments, approve `12 * max_input_amount`, not 12 times the price.
+</Warning>
+
+## approve_swap_router
+
+```rust
+pub fn approve_swap_router(env: Env, merchant: Address, router: Address)
+```
+
+**Auth:** `merchant.require_auth()`.
+
+Lets subscribers use this router in `create_vault_with_swap`. The router receives the subscriber's money during a pull, so approve only a contract you trust. It must provide:
+
+```rust
+fn swap_exact_output(env: Env, payment_token: Address, settlement_token: Address, amount_out: i128, max_amount_in: i128, recipient: Address) -> i128;
+```
+
+It must send `amount_out` and any unused input to `recipient`, and return the input it spent. Orbit checks its own balances afterwards and refuses the pull if they do not match. Publishes no event.
+
+## revoke_swap_router
+
+```rust
+pub fn revoke_swap_router(env: Env, merchant: Address, router: Address)
+```
+
+**Auth:** `merchant.require_auth()`.
+
+Stops **new** `create_vault_with_swap` calls with this router. Vaults that already use it keep using it. To move those, the subscriber calls `clear_swap`, or both sides sign `configure_swap` with another router. Publishes no event.
+
+## create_vault_with_swap
+
+```rust
+pub fn create_vault_with_swap(env: Env, user: Address, merchant: Address, payment_token: Address, settlement_token: Address, router: Address, amount_per_interval: i128, interval_seconds: u64, max_input_amount: i128, payment_allowance: i128, allowance_live_until_ledger: u32)
+```
+
+**Auth:** `user.require_auth()`. The router must already be approved by the merchant.
+
+Creates the vault, sets the swap and approves the payment token in one call.
+
+<ParamField path="payment_token" type="Address" required>
+  What the subscriber pays with.
+</ParamField>
+
+<ParamField path="settlement_token" type="Address" required>
+  What the merchant receives. This is the vault's `token`.
+</ParamField>
+
+<ParamField path="amount_per_interval" type="i128" required>
+  The price, in raw units of the **settlement** token.
+</ParamField>
+
+<ParamField path="max_input_amount" type="i128" required>
+  The most one pull may cost, in raw units of the **payment** token. Leave room for the price to move.
+</ParamField>
+
+<ParamField path="payment_allowance" type="i128" required>
+  The allowance to set on the payment token. At least `max_input_amount`.
+</ParamField>
+
+<ParamField path="allowance_live_until_ledger" type="u32" required>
+  When that allowance expires.
+</ParamField>
+
+Publishes `vault_created` and [`vault_swap_configured`](/contracts/events#vault_swap_configured).
+
+## configure_swap
+
+```rust
+pub fn configure_swap(env: Env, user: Address, merchant: Address, payment_token: Address, router: Address, max_input_amount: i128)
+```
+
+**Auth:** `user.require_auth()` and `merchant.require_auth()`.
+
+Adds a swap to an existing vault, or replaces its swap. Because both sides sign, the router does not need `approve_swap_router`. The subscriber must approve the payment token separately. Publishes no event.
+
+## clear_swap
+
+```rust
+pub fn clear_swap(env: Env, user: Address, merchant: Address)
+```
+
+**Auth:** `user.require_auth()`.
+
+Removes the swap. Later pulls take the price straight from the subscriber in the settlement token, so the subscriber needs a balance and an allowance in that token. Cancelling the vault also removes the swap. Publishes no event.
+
+## Errors
+
+| Message | Entrypoint | Cause |
+|---|---|---|
+| `Maximum input must be positive` | Create, configure | `max_input_amount` is zero or negative |
+| `Use regular billing for same-token settlement` | Create, configure | Both tokens are the same |
+| `Allowance must cover the maximum input` | Create | `payment_allowance` is below `max_input_amount` |
+| `Router is not approved by this merchant` | Create | The merchant has not called `approve_swap_router` |
+| `Vault does not exist` | Configure | Create the vault first |
+| `Slippage limit exceeded` | Pull | The router reported spending nothing, or more than the maximum |
+| `Insufficient settlement output` | Pull | The router delivered less than the price |
+| `Invalid swap input refund`, `Router input accounting mismatch` | Pull | The money returned does not match what the router reported |
+
+A router can also fail with its own error, for example when the price moved past the maximum.
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+Checked against `lib.rs` at `3905bcc`: [lines 836 to 850](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L836-L850), [lines 924 to 996](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L924-L996), [lines 2805 to 2953](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L2805-L2953).

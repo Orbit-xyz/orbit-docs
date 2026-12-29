@@ -13,7 +13,7 @@ Orbit is designed so that the trust each party needs is small and written down.
 |---|---|---|
 | Holds user funds | Never | For [escrowed pulls](/concepts/disputes-and-escrow), streams, payroll escrow, Merkle payroll and the other features [listed here](/contracts/overview#token-model) |
 | Admin | None | One address. See [What the admin can do](#what-the-admin-can-do) |
-| Pause | None | The admin can stop `pull_funds`, `batch_disburse` and two more functions |
+| Pause | None | The admin can stop `pull_funds`, `batch_disburse` and three more functions |
 | Fee | None | Up to 10% of `batch_disburse` payouts, set by the admin. Off by default |
 | Code changes | Not possible | The admin can replace the code |
 | Refunds | Only if the merchant sends one | The same, or an arbitrator's decision on an escrowed pull |
@@ -57,12 +57,12 @@ The first three rows are on testnet. The others are preview.
 
 ## What the admin can do
 
-This applies to `main` only.
+This applies to `main` only. The functions are on the [protocol admin](/contracts/protocol-admin) page.
 
 - **Upgrade the code.** `upgrade` takes effect at once, with no delay and no vote. An upgrade could change any rule on this page, including who can move held funds.
-- **Pause.** This stops `pull_funds`, `batch_disburse`, `batch_disburse_multisig` and `deploy_idle_capital`. Other functions keep working, including claims of money the contract holds. After 7 days of pause, a subscriber can take back their undisputed held pulls with `reclaim_paused_vault`.
+- **Pause.** This stops `pull_funds`, `batch_disburse`, `batch_disburse_delegated`, `batch_disburse_multisig` and `deploy_idle_capital`. Other functions keep working, including claims of money the contract holds. After 7 days of pause, a subscriber can take back their undisputed held pulls with `reclaim_paused_vault`.
 - **Set the protocol fee**, up to 10%. It is taken out of each `batch_disburse` payout.
-- **Invest idle balances** with the yield functions. The contract keeps a running total of what it owes users, and that money cannot be deployed.
+- **Invest idle balances** with the [yield functions](/contracts/yield). The contract keeps a running total of what it owes users, and that money cannot be deployed.
 
 The admin has no function to take a user's money or to pull from a vault. On a new deployment, the first account to call an admin function becomes the admin.
 

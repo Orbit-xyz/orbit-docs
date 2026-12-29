@@ -76,7 +76,7 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
 
 <AccordionGroup>
   <Accordion title="Vault lifecycle (28)">
-    Create a vault with optional grace period, spending limits, setup fee or free trial, then read, update, pause, cancel, renew and prune it.
+    Create a vault with optional grace period, spending limits, setup fee or free trial, then read, update, pause, cancel, renew and prune it. Reference pages: [limits and setup fees](/contracts/vault-options) and [vault controls](/contracts/vault-controls).
 
     `create_vault`, `create_vault_with_grace_period`, `create_vault_with_limits`, `configure_vault_limits`, `create_vault_with_setup_fee`, `create_vault_with_trial`, `create_vault_trial_setup_fee`, `create_vault_from_plan`, `get_vault`, `get_vaults_batch`, `get_merchant_vaults_batch`, `update_vault_terms`, `update_vault`, `pause_vault`, `resume_vault`, `batch_pause_vaults`, `batch_unpause_vaults`, `cancel_vault`, `merchant_cancel_vault`, `configure_cancellation_terms`, `prune_vault`, `bump_vault_ttl`, `batch_renew_vaults`, `refund_subscriber`, `record_failed_pull`, `mark_subscription_default`, `configure_vault_rate_limit`, `get_vault_rate_limit`
   </Accordion>
@@ -88,13 +88,13 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
   </Accordion>
 
   <Accordion title="Plans (4)">
-    Register a plan on-chain so subscribers can open a vault from it with `create_vault_from_plan`, or move an existing vault to another of the merchant's active plans with `switch_vault_plan`. Reference pages: [`register_plan`](/contracts/register-plan), [`deactivate_plan`](/contracts/deactivate-plan), [`get_plan`](/contracts/get-plan) and [`create_vault_from_plan`](/contracts/create-vault-from-plan).
+    Register a plan on-chain so subscribers can open a vault from it with `create_vault_from_plan`, or move an existing vault to another of the merchant's active plans with `switch_vault_plan`. Reference pages: [`register_plan`](/contracts/register-plan), [`deactivate_plan`](/contracts/deactivate-plan), [`get_plan`](/contracts/get-plan) and [`create_vault_from_plan`](/contracts/create-vault-from-plan). Moving between plans is on the [vault controls](/contracts/vault-controls#switch_vault_plan) page.
 
     `register_plan`, `deactivate_plan`, `get_plan`, `switch_vault_plan`
   </Accordion>
 
   <Accordion title="Subscriber status and loyalty (10)">
-    Subscriber badges and tiers, an active-subscriber bitmap, per-vault loyalty discounts after completed cycles, and loyalty token staking.
+    Subscriber badges and tiers, an active-subscriber bitmap, per-vault loyalty discounts after completed cycles, and loyalty token staking. Reference pages: [loyalty staking](/contracts/loyalty-staking) and [loyalty schedules](/contracts/vault-controls#configure_vault_loyalty_schedule).
 
     `get_subscriber_badge`, `is_subscriber_active`, `set_subscriber_tier`, `get_subscriber_bitmap_chunk`, `configure_vault_loyalty_schedule`, `configure_loyalty_tiers`, `get_loyalty_tiers`, `stake_loyalty_tokens`, `unstake_loyalty_tokens`, `get_loyalty_stake`
   </Accordion>
@@ -106,7 +106,7 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
   </Accordion>
 
   <Accordion title="Signed and delegated creation (5)">
-    A subscriber signs the vault terms and a relayer submits them, so the subscriber does not pay network fees. Nonces stop replays.
+    A subscriber signs the vault terms and a relayer submits them, so the subscriber does not pay network fees. Nonces stop replays. Reference page: [signed vaults](/contracts/signed-vaults).
 
     `get_user_nonce`, `create_vault_with_signature`, `cancel_vault_with_signature`, `create_vault_delegated`, `batch_create_vaults_delegated`
   </Accordion>
@@ -124,13 +124,13 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
   </Accordion>
 
   <Accordion title="Swap vaults (5)">
-    The subscriber pays in one token and the merchant receives another through an approved swap router.
+    The subscriber pays in one token and the merchant receives another through an approved swap router. Reference page: [swap vaults](/contracts/swap-vaults).
 
     `configure_swap`, `clear_swap`, `approve_swap_router`, `revoke_swap_router`, `create_vault_with_swap`
   </Accordion>
 
   <Accordion title="Basket vaults (3)">
-    One subscription billed across several tokens. The subscriber approves each token separately.
+    One subscription billed across several tokens. The subscriber approves each token separately. Reference page: [basket vaults](/contracts/basket-vaults).
 
     `create_basket_vault`, `get_basket_vault`, `pull_basket_funds`
   </Accordion>
@@ -160,7 +160,7 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
   </Accordion>
 
   <Accordion title="Merkle rewards (5)">
-    A reward admin publishes a Merkle root and recipients claim with a proof.
+    A reward admin publishes a Merkle root and recipients claim with a proof. Reference page: [Merkle rewards](/contracts/merkle-rewards).
 
     `set_reward_root`, `get_reward_root`, `get_reward_admin`, `is_reward_claimed`, `claim_reward`
   </Accordion>
@@ -188,13 +188,13 @@ Every public function in the `#[contractimpl]` block on `main`, grouped by featu
   </Accordion>
 
   <Accordion title="Yield (6)">
-    Supply idle contract balances above a liquidity buffer to a configured lending market, and unwind them. Balances owed to users are never deployed.
+    Supply idle contract balances above a liquidity buffer to a configured lending market, and unwind them. Balances owed to users are never deployed. Reference page: [yield strategy](/contracts/yield).
 
     `configure_yield_strategy`, `deploy_idle_capital`, `redeem_yield_principal`, `emergency_unwind_yield`, `get_yield_strategy`, `get_user_owed_balance`
   </Accordion>
 
   <Accordion title="Protocol admin (15)">
-    Admin transfer, timelocked parameter updates, WASM upgrades, the emergency pause and the protocol fee.
+    Admin transfer, timelocked parameter updates, WASM upgrades, the emergency pause and the protocol fee. Reference page: [protocol admin](/contracts/protocol-admin).
 
     `set_admin`, `propose_admin`, `claim_admin`, `get_admin`, `queue_param_update`, `execute_param_update`, `get_queued_param`, `upgrade`, `pause`, `unpause`, `is_paused`, `get_pause_state`, `reclaim_paused_vault`, `set_protocol_fee`, `get_protocol_fee`
   </Accordion>

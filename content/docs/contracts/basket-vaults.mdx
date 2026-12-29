@@ -1,0 +1,95 @@
+---
+title: "Basket vaults"
+description: "One subscription that charges several tokens at the same time."
+entrypoints:
+  - create_basket_vault
+  - get_basket_vault
+  - pull_basket_funds
+---
+
+A basket vault charges a fixed amount of each token on every pull. Either every token is paid or none is.
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+<Warning>
+  A basket vault is not a normal vault. It has no trial, grace period, pause, limits, escrow or cancel function, and `cancel_vault` does not remove it. To stop paying, the subscriber sets the token allowances to zero. Setting one of them to zero is enough, because the pull then fails as a whole.
+</Warning>
+
+## create_basket_vault
+
+```rust
+pub fn create_basket_vault(env: Env, user: Address, merchant: Address, tokens: Vec<Address>, amounts: Vec<i128>, interval_seconds: u64)
+```
+
+**Auth:** `user.require_auth()`. The subscriber must also approve Orbit on **each** token before the first pull.
+
+<ParamField path="tokens" type="Vec<Address>" required>
+  The tokens to charge. At least one.
+</ParamField>
+
+<ParamField path="amounts" type="Vec<i128>" required>
+  Raw units for each token, in the same order as `tokens`.
+</ParamField>
+
+<ParamField path="interval_seconds" type="u64" required>
+  Minimum time between pulls.
+</ParamField>
+
+Publishes [`basket_vault_created`](/contracts/events#basket_vault_created).
+
+Calling it again for the same merchant replaces the basket and forgets the last pull, so the merchant can pull again at once. Warn the subscriber before you ask them to sign a change.
+
+## pull_basket_funds
+
+```rust
+pub fn pull_basket_funds(env: Env, user: Address, merchant: Address)
+```
+
+**Auth:** `merchant.require_auth()`.
+
+The first pull is allowed at once. After that, one pull per `interval_seconds`. Missed intervals are not added up. Publishes [`basket_funds_pulled`](/contracts/events#basket_funds_pulled).
+
+## get_basket_vault
+
+```rust
+pub fn get_basket_vault(env: Env, user: Address, merchant: Address) -> Option<BasketVaultData>
+```
+
+**Auth:** none. Read-only.
+
+```rust
+pub struct BasketVaultData {
+    pub tokens: Vec<Address>,
+    pub amounts_per_interval: Vec<i128>,
+    pub interval_seconds: u64,
+    pub last_pull_timestamp: u64,   // 0 until the first pull
+}
+```
+
+## Errors
+
+| Error | Entrypoint | Cause |
+|---|---|---|
+| `tokens and amounts length mismatch` | Create | The two lists have different lengths |
+| `basket must not be empty` | Create | No tokens |
+| `interval_seconds must be greater than zero` | Create | The interval is 0 |
+| `amounts must be positive` | Create | An amount is zero or negative |
+| `Basket vault does not exist` | Pull | Nothing created for this pair |
+| `Too early to pull basket funds` | Pull | The interval has not passed |
+| `Error(Contract, #9)` or `#10` (SAC) | Pull | The allowance or balance of one token is too low. Nothing was charged |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+## Example
+
+```bash
+# 20 USDC and 5 of another token every 30 days
+stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
+  create_basket_vault --user $SUBSCRIBER --merchant $MERCHANT \
+  --tokens "[\"$USDC\",\"$OTHER\"]" --amounts '["200000000","50000000"]' \
+  --interval_seconds 2592000
+```
+
+Checked against `lib.rs` at `3905bcc`: [lines 464 to 471](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L464-L471), [lines 5884 to 5981](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L5884-L5981).

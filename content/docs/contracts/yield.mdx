@@ -1,0 +1,121 @@
+---
+title: "Yield strategy"
+description: "The admin lends the contract's spare balance to a lending pool and takes it back."
+entrypoints:
+  - configure_yield_strategy
+  - deploy_idle_capital
+  - redeem_yield_principal
+  - emergency_unwind_yield
+  - get_yield_strategy
+  - get_user_owed_balance
+---
+
+Only the [protocol admin](/contracts/protocol-admin) can use this. Money the contract holds for users, such as escrow, streams, payroll and bounties, is counted separately and is never lent.
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+```text
+idle = contract balance - owed to users - liquidity_buffer
+```
+
+## configure_yield_strategy
+
+```rust
+pub fn configure_yield_strategy(env: Env, admin: Address, yield_pool: Address, token: Address, liquidity_buffer: i128)
+```
+
+**Auth:** the protocol admin.
+
+<ParamField path="yield_pool" type="Address" required>
+  The lending contract. It must provide `supply`, `withdraw` and `balance_of` as defined in `lib.rs`.
+</ParamField>
+
+<ParamField path="token" type="Address" required>
+  The one token to lend.
+</ParamField>
+
+<ParamField path="liquidity_buffer" type="i128" required>
+  Spare raw units to keep in the contract. Zero or more.
+</ParamField>
+
+There is one strategy per contract. While money is lent, only the buffer can change. Publishes [`yield_strategy_configured`](/contracts/events#yield_strategy_configured).
+
+## deploy_idle_capital
+
+```rust
+pub fn deploy_idle_capital(env: Env, admin: Address, token: Address)
+```
+
+**Auth:** the protocol admin.
+
+Lends the whole idle amount. The contract allows the pool to take exactly that much, then checks its own balance. It does not work while the protocol is paused. Publishes [`capital_deployed`](/contracts/events#capital_deployed).
+
+## redeem_yield_principal
+
+```rust
+pub fn redeem_yield_principal(env: Env, admin: Address, token: Address, amount: i128)
+```
+
+**Auth:** the protocol admin.
+
+Takes `amount` back. It counts as principal first, and as yield only once all the principal is back. The money returns to the contract, not to the admin. Publishes [`principal_redeemed`](/contracts/events#principal_redeemed).
+
+## emergency_unwind_yield
+
+```rust
+pub fn emergency_unwind_yield(env: Env, admin: Address)
+```
+
+**Auth:** the protocol admin.
+
+Tries to withdraw everything and closes the position, even if the pool fails or pays back less.
+
+<Warning>
+  This sets the lent total to zero **whatever comes back**. If the pool pays nothing, the whole amount is reported as `shortfall` in [`emergency_yield_unwind`](/contracts/events#emergency_yield_unwind), and the contract stops tracking it. Try `redeem_yield_principal` first.
+</Warning>
+
+## get_yield_strategy
+
+```rust
+pub fn get_yield_strategy(env: Env) -> Option<YieldStrategyConfig>
+```
+
+**Auth:** none. Read-only.
+
+```rust
+pub struct YieldStrategyConfig {
+    pub yield_pool: Option<Address>,
+    pub token: Address,
+    pub liquidity_buffer: i128,
+    pub total_deployed: i128,      // principal still lent, without yield
+}
+```
+
+## get_user_owed_balance
+
+```rust
+pub fn get_user_owed_balance(env: Env, token: Address) -> i128
+```
+
+**Auth:** none. Read-only. How much of `token` the contract holds for users.
+
+## Errors
+
+| Error | Entrypoint | Cause |
+|---|---|---|
+| `323` | All admin functions | The contract has no admin yet. Unlike `set_admin`, these do not create one |
+| `313` | All admin functions | The caller is not the admin |
+| `324` | Configure | The pool or token cannot change while money is lent |
+| `326` | Deploy | Nothing is idle |
+| `309` | Deploy | The protocol is paused |
+| `325` | Deploy, redeem | The pool moved a different amount than asked |
+| `Liquidity buffer must be non-negative` | Configure | Negative buffer |
+| `Yield strategy not configured` | Deploy, redeem, unwind | Configure it first |
+| `Wrong token for yield strategy` | Deploy, redeem | Use the configured token |
+| `Redemption amount must be positive` | Redeem | Zero or negative amount |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+Checked against `lib.rs` at `3905bcc`: [lines 752 to 774](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L752-L774), [lines 5670 to 5878](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L5670-L5878).

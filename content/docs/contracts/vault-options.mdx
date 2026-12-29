@@ -1,0 +1,113 @@
+---
+title: "Limits and setup fees"
+description: "Create a vault with an expiry, a lifetime cap or an upfront fee."
+entrypoints:
+  - create_vault_with_limits
+  - configure_vault_limits
+  - create_vault_with_setup_fee
+  - create_vault_trial_setup_fee
+---
+
+These functions create a normal vault with extra terms. Everything not mentioned here works as in [`create_vault`](/contracts/create-vault): the subscriber signs, the grace period is 3 days, and the call fails if the pair already has a vault.
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+| You want | Use |
+|---|---|
+| A vault that stops on a date or after a total | `create_vault_with_limits` |
+| To change those limits later | `configure_vault_limits` |
+| A one-time fee when the customer joins | `create_vault_with_setup_fee` |
+| The same fee plus a free trial | `create_vault_trial_setup_fee` |
+
+## create_vault_with_limits
+
+```rust
+pub fn create_vault_with_limits(env: Env, user: Address, merchant: Address, token: Address, amount_per_interval: i128, interval_seconds: u64, expiration_ledger: u32, lifetime_cap_amount: i128)
+```
+
+**Auth:** `user.require_auth()`.
+
+<ParamField path="expiration_ledger" type="u32" required>
+  First ledger at which pulls are refused. It must be later than the current ledger. `0` means no expiry. One day is about `17280` ledgers.
+</ParamField>
+
+<ParamField path="lifetime_cap_amount" type="i128" required>
+  The most the merchant can ever collect from this vault, in raw token units. `-1` means no cap.
+</ParamField>
+
+Publishes [`vault_created`](/contracts/events#vault_created) and [`vault_limits_configured`](/contracts/events#vault_limits_configured).
+
+### What happens at a limit
+
+- **Expiry ledger reached:** `pull_funds` fails with `306`.
+- **Pull larger than what is left of the cap:** `pull_funds` fails with `307`. The contract never takes a partial amount, so with a cap of 150 and a price of 100, only one pull succeeds.
+- **Cap used up exactly:** the last pull succeeds and the vault's `payment_status` becomes `3` (expired). It also publishes [`vault_expired`](/contracts/events#vault_expired).
+
+Choose a cap that is a multiple of the price, or the last part can never be collected. A [setup fee](#create_vault_with_setup_fee) does not count towards the cap.
+
+## configure_vault_limits
+
+```rust
+pub fn configure_vault_limits(env: Env, user: Address, merchant: Address, expiration_ledger: u32, lifetime_cap_amount: i128)
+```
+
+**Auth:** `user.require_auth()`. The merchant does not sign.
+
+Replaces both limits, so pass the current value of the one you want to keep. The cap counts everything pulled since the vault was created, and cannot be set below that total.
+
+A vault whose `payment_status` is `3` cannot be changed here. The call fails with `306`.
+
+Publishes `vault_limits_configured`.
+
+## create_vault_with_setup_fee
+
+```rust
+pub fn create_vault_with_setup_fee(env: Env, user: Address, merchant: Address, token: Address, amount_per_interval: i128, interval_seconds: u64, setup_fee: i128)
+```
+
+**Auth:** `user.require_auth()`.
+
+<ParamField path="setup_fee" type="i128" required>
+  Raw token units, paid to the merchant in the same transaction. Zero or less charges nothing.
+</ParamField>
+
+<Warning>
+  The subscriber must approve Orbit on the token **before** this call, because the fee is taken at once. Without enough allowance or balance the whole call fails and no vault is created. Approve enough for the fee and the coming pulls.
+</Warning>
+
+## create_vault_trial_setup_fee
+
+```rust
+pub fn create_vault_trial_setup_fee(env: Env, user: Address, merchant: Address, token: Address, amount_per_interval: i128, interval_seconds: u64, trial_duration_seconds: u64, setup_fee: i128)
+```
+
+**Auth:** `user.require_auth()`.
+
+The same, with a trial like [`create_vault_with_trial`](/contracts/create-vault-with-trial). The fee is charged when the vault is created, not when the trial ends. Tell the customer before they sign. Publishes `trial_vault_created`.
+
+## Errors
+
+| Error | Entrypoint | Cause |
+|---|---|---|
+| `308` | Create with limits, configure | The expiry is not in the future, the cap is zero or negative (other than `-1`), or it is below the total already pulled |
+| `306` | `configure_vault_limits` | The vault has expired |
+| `Vault does not exist` | `configure_vault_limits` | No vault for this pair |
+| `Vault already exists` | All create functions | Cancel the old vault first |
+| `trial_duration_seconds must be greater than zero` | `create_vault_trial_setup_fee` | The trial is 0 seconds |
+| `Error(Contract, #9)` or `#10` (SAC) | Setup fee functions | The allowance or balance does not cover the fee |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+## Example
+
+```bash
+# 29 USDC every 30 days, at most 12 payments
+stellar contract invoke --id $ORBIT --source subscriber --network testnet -- \
+  create_vault_with_limits --user $SUBSCRIBER --merchant $MERCHANT --token $TOKEN \
+  --amount_per_interval 290000000 --interval_seconds 2592000 \
+  --expiration_ledger 0 --lifetime_cap_amount 3480000000
+```
+
+Checked against `lib.rs` at `3905bcc`: [lines 1275 to 1317](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L1275-L1317), [lines 2309 to 2406](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L2309-L2406), [lines 2445 to 2481](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L2445-L2481).

@@ -1,0 +1,202 @@
+---
+title: "Protocol admin"
+description: "Admin transfer, upgrades, the emergency pause and the protocol fee."
+entrypoints:
+  - set_admin
+  - propose_admin
+  - claim_admin
+  - get_admin
+  - upgrade
+  - pause
+  - unpause
+  - is_paused
+  - get_pause_state
+  - reclaim_paused_vault
+  - set_protocol_fee
+  - get_protocol_fee
+  - queue_param_update
+  - execute_param_update
+  - get_queued_param
+---
+
+One address, the protocol admin, controls the whole deployment. For what this means for users, read the [trust model](/concepts/trust-model#what-the-admin-can-do).
+
+<Note>
+  **Preview.** These functions are in the contract source on `main` but not yet in the testnet deployment `CAZBZBUW...CDYQNG`. They become callable there after the next redeploy. Deploy your own build with `scripts/deploy.sh` to try them today.
+</Note>
+
+## Set and change the admin
+
+<Warning>
+  A new deployment has no admin. The **first** account to call `set_admin`, `upgrade`, `pause`, `unpause` or `set_protocol_fee` becomes the admin. Call `set_admin` in the same script that deploys the contract. `scripts/deploy.sh` does this.
+</Warning>
+
+### set_admin
+
+```rust
+pub fn set_admin(env: Env, caller: Address)
+```
+
+**Auth:** `caller.require_auth()`.
+
+Makes the caller the admin if there is none, and publishes [`admin_set`](/contracts/events#admin_set). If the caller is already the admin, nothing changes. Anyone else gets `313`. It cannot replace an admin.
+
+### propose_admin
+
+```rust
+pub fn propose_admin(env: Env, current_admin: Address, new_admin: Address)
+```
+
+**Auth:** the current admin. Nothing changes until the new admin accepts. Proposing again replaces the earlier proposal. Publishes [`admin_proposed`](/contracts/events#admin_proposed).
+
+### claim_admin
+
+```rust
+pub fn claim_admin(env: Env, new_admin: Address)
+```
+
+**Auth:** the proposed admin. Completes the transfer at once and publishes [`admin_transferred`](/contracts/events#admin_transferred). A proposal does not expire.
+
+### get_admin
+
+```rust
+pub fn get_admin(env: Env) -> Option<Address>
+```
+
+**Auth:** none. Read-only.
+
+## Upgrade the contract
+
+```rust
+pub fn upgrade(env: Env, caller: Address, new_wasm_hash: BytesN<32>)
+```
+
+**Auth:** the admin. The new code must already be uploaded to the network. It takes effect at once, with no delay. The contract keeps its address and its storage. Publishes [`upgraded`](/contracts/events#upgraded).
+
+## Emergency pause
+
+### pause
+
+```rust
+pub fn pause(env: Env, caller: Address)
+```
+
+**Auth:** the admin.
+
+Blocks `pull_funds`, `batch_disburse`, `batch_disburse_delegated`, `batch_disburse_multisig` and `deploy_idle_capital`, which then fail with `309`. **Other functions keep working**, so a pause is not a full stop. Calling it again does not restart the clock. Publishes [`paused`](/contracts/events#paused).
+
+### unpause
+
+```rust
+pub fn unpause(env: Env, caller: Address)
+```
+
+**Auth:** the admin. Publishes [`unpaused`](/contracts/events#unpaused).
+
+### is_paused
+
+```rust
+pub fn is_paused(env: Env) -> bool
+```
+
+### get_pause_state
+
+```rust
+pub fn get_pause_state(env: Env) -> PauseState
+```
+
+**Auth:** none for both. `PauseState` has `paused: bool` and `paused_at: u64`, the Unix time the pause started, or `0`.
+
+### reclaim_paused_vault
+
+```rust
+pub fn reclaim_paused_vault(env: Env, user: Address, merchant: Address)
+```
+
+**Auth:** `user.require_auth()`. This one is for subscribers, not the admin.
+
+Once a pause has lasted 7 days, the subscriber can close their vault and take back every [held pull](/contracts/pull-escrow) that is not in dispute. Disputed pulls stay held, and the arbitrator still decides them. It also works when only held pulls are left.
+
+An [early cancellation fee](/contracts/vault-controls#configure_cancellation_terms) still applies.
+
+Publishes [`pause_reclaim`](/contracts/events#pause_reclaim) for each refund, [`pause_reclaim_holds_open`](/contracts/events#pause_reclaim_holds_open) if some stay in dispute, `vault_cancelled` if a vault was closed, and [`vault_reclaimed_after_pause`](/contracts/events#vault_reclaimed_after_pause).
+
+## Protocol fee
+
+### set_protocol_fee
+
+```rust
+pub fn set_protocol_fee(env: Env, caller: Address, fee_bps: u32, treasury: Address)
+```
+
+**Auth:** the admin.
+
+<ParamField path="fee_bps" type="u32" required>
+  From `0` to `1000`. `100` is 1%. `0` turns the fee off.
+</ParamField>
+
+<ParamField path="treasury" type="Address" required>
+  Receives the fee.
+</ParamField>
+
+The fee is taken out of each [`batch_disburse`](/contracts/batch-disburse) payout, rounded down, so recipients get slightly less and the sender pays the same total. Subscriptions are not charged. Publishes [`protocol_fee_set`](/contracts/events#protocol_fee_set).
+
+### get_protocol_fee
+
+```rust
+pub fn get_protocol_fee(env: Env) -> Option<ProtocolFeeConfig>
+```
+
+**Auth:** none. Returns `fee_bps` and `treasury`, or nothing if no fee was ever set.
+
+## Queued parameter updates
+
+<Note>
+  These functions record a value and publish events. Today **no setting reads the value**, so executing an update changes nothing in the contract. The fee and the other settings have their own functions and no delay.
+</Note>
+
+### queue_param_update
+
+```rust
+pub fn queue_param_update(env: Env, admin: Address, param_name: Symbol, new_value: Bytes)
+```
+
+**Auth:** the admin. The update can be executed after 24 hours. Queueing the same name again replaces the value and restarts the wait. Publishes [`param_queued`](/contracts/events#param_queued).
+
+### execute_param_update
+
+```rust
+pub fn execute_param_update(env: Env, admin: Address, param_name: Symbol)
+```
+
+**Auth:** the admin. Removes the entry and publishes [`param_executed`](/contracts/events#param_executed).
+
+### get_queued_param
+
+```rust
+pub fn get_queued_param(env: Env, param_name: Symbol) -> Option<TimelockEntry>
+```
+
+**Auth:** none. Returns `param_name`, `queued_at`, `execute_after` and `data`.
+
+## Errors
+
+| Error | Entrypoint | Cause |
+|---|---|---|
+| `313` | `set_admin`, `upgrade`, `pause`, `unpause`, `set_protocol_fee` | The caller is not the admin |
+| `No admin configured` | `propose_admin`, `claim_admin`, queue, execute | Call `set_admin` first |
+| `Only the current admin can propose a new admin` | `propose_admin` | Wrong signer |
+| `No admin proposal pending` | `claim_admin` | Nothing was proposed, or it was already claimed |
+| `You are not the proposed admin` | `claim_admin` | Wrong signer |
+| `Protocol is not paused` | `unpause`, `reclaim_paused_vault` | There is no pause |
+| `Pause timelock has not elapsed` | `reclaim_paused_vault` | The pause is less than 7 days old |
+| `Vault does not exist` | `reclaim_paused_vault` | No vault and no held pulls for this pair |
+| `fee_bps must not exceed 1000` | `set_protocol_fee` | The fee is above 10% |
+| `Only the admin can queue parameter updates` | `queue_param_update` | Wrong signer |
+| `Only the admin can execute parameter updates` | `execute_param_update` | Wrong signer |
+| `No queued update for this parameter` | `execute_param_update` | Queue it first |
+| `Timelock has not elapsed yet` | `execute_param_update` | Less than 24 hours have passed |
+
+Callers do not receive the string messages. See [contract errors](/contracts/errors#panic-messages).
+
+Checked against `lib.rs` at `3905bcc`: [lines 1326 to 1461](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L1326-L1461), [lines 6290 to 6436](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L6290-L6436), [lines 6513 to 6695](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/contracts/soroban/src/lib.rs#L6513-L6695).

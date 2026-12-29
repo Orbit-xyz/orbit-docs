@@ -113,7 +113,7 @@ The contract can also split a payment itself, with `set_revenue_splits`.
 | Partners have to trust | The merchant and the server | Only the contract |
 | Total | Up to 100%, the merchant keeps the rest | Must be exactly `10000`, so list the merchant too |
 | Recipients | Up to 20 | 1 to 10 |
-| Rule broken | HTTP `422` | [`319` or `320`](/contracts/errors#orbitcontracterror) |
+| Rule broken | HTTP `422` | [`319` `RevenueSplitBpsMismatch`](/contracts/errors#orbitcontracterror) if the shares do not add up, `320` `InvalidRevenueSplit` for an empty list, more than 10 recipients, a zero share or a repeated recipient |
 | Available | Now, if you host the API | Preview, not on the testnet deployment |
 
 If a merchant has both, the on-chain split wins and the API marks its payouts `skipped`. [Escrowed pulls](/concepts/disputes-and-escrow) are not split on-chain.
