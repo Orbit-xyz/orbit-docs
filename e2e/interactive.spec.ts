@@ -37,6 +37,10 @@ const returning = (xdr: string) => ({
 
 async function inspect(page: Page, subscriber = SUBSCRIBER) {
   await page.goto('/contracts/get-vault', { waitUntil: 'networkidle' });
+  // React clears anything typed before it takes over the inputs.
+  await page.waitForFunction(() =>
+    Object.keys(document.querySelector('#vi-user') ?? {}).some((key) => key.startsWith('__reactProps')),
+  );
   await page.locator('#vi-user').fill(subscriber);
   await page.locator('#vi-merchant').fill(MERCHANT);
   await page.getByRole('button', { name: 'Inspect Vault on Testnet' }).click();
