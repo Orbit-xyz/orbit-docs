@@ -22,8 +22,10 @@ Prices of Stellar assets for display. Check `fresh` and `fallback_used`: a fallb
 ```bash
 curl -X POST http://localhost:3001/rpc/proxy \
   -H "Content-Type: application/json" \
-  -d '{ "jsonrpc": "2.0", "id": 1, "method": "getLatestLedger" }'
+  -d '{ "jsonrpc": "2.0", "id": 1, "method": "getLatestLedger", "params": {} }'
 ```
+
+Always send `params`, even when it is empty. Without it the proxy sends a list, and the RPC server refuses the request.
 
 | Method | Cached for |
 |---|---|
@@ -31,7 +33,7 @@ curl -X POST http://localhost:3001/rpc/proxy \
 | `getLedgerEntries`, up to 50 keys | 30 seconds, when something was found |
 | `simulateTransaction` | Not cached |
 
-Other methods return `400`, so the proxy cannot submit transactions. When no RPC server answers you get `503`. The limit is 60 requests per minute per IP address, shared with the route below.
+Other methods return `400`, so the proxy cannot submit transactions. When the RPC server refuses a request, you also get `400`, and `error` is then its JSON-RPC error: an object with `code` and `message`, not a text. When no RPC server answers you get `503`. The limit is 60 requests per minute per IP address, shared with the route below.
 
 <Endpoint method="POST" path="/simulate/quote" />
 

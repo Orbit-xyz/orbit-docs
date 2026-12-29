@@ -3,6 +3,16 @@ title: "Merchant profile"
 description: "Your name, logo, colors and stay offer."
 ---
 
+<Warning>
+  On a new database, both routes return `500`. The code reads two columns that neither `schema.sql` nor any migration creates. Until that is fixed, add them yourself:
+
+  ```sql
+  alter table merchants
+    add column retention_offer_percent integer,
+    add column retention_offer_cycles integer;
+  ```
+</Warning>
+
 <Endpoint method="GET" path="/merchant/profile" />
 
 <Endpoint method="PATCH" path="/merchant/profile" />

@@ -23,7 +23,7 @@ sequenceDiagram
 <Endpoint method="POST" path="/webhooks" />
 
 <ParamField body="url" type="string" required>
-  Where to send events. In production it must be HTTPS, and it may not point to a private or reserved address. Redirects are not followed.
+  Where to send events. In production it must be HTTPS, and it may not point to a private or reserved address. Redirects are not followed. For local tests, set `WEBHOOK_ALLOW_PRIVATE_URLS=true` on the server to allow `localhost`. It has no effect when `NODE_ENV=production`.
 </ParamField>
 
 <ParamField body="events" type="string[]">

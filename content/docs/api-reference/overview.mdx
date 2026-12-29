@@ -13,8 +13,11 @@ The API is self-hosted from the monorepo:
 cd Orbit/apps/backend
 cp .env.example .env     # add Supabase URL and service-role key
 npm install
+npm update @stellar/stellar-sdk   # the locked version cannot read current testnet ledgers
 node index.js            # http://localhost:3001
 ```
+
+Create the tables by running `schema.sql` in the Supabase SQL editor. `npm run migrate:up` stops with an error at the moment. For every step in order, see [Build a SaaS subscription](/guides/saas-subscription).
 
 | Variable | Default | Purpose |
 |---|---|---|

@@ -1,0 +1,58 @@
+---
+title: "Security checklist"
+description: "What to check before you take payments: keys, webhooks, retries and what to trust."
+---
+
+Go through this before you launch, and again when you change your billing code.
+
+## Keys
+
+- **The API key is only on your server.** It never appears in browser code, a mobile app, a repository or a log. In Next.js, never put it in a `NEXT_PUBLIC_` variable.
+- **Each service has its own key**, so you can [revoke](/api-reference/api-keys#revoke-a-key) one without stopping the others.
+- **Test and live keys are separate.** A `test` key cannot create a `live` one.
+- **The merchant's secret key is not in your app.** It signs every pull and can move everything in that wallet. Use a wallet, a hardware wallet or a key service. Move income to another wallet regularly.
+- **The Supabase service role key is only on the API server.** It can read and change every table.
+
+## Webhooks
+
+- **You check the signature** on the raw body, before you parse it. Use the [code here](/api-reference/webhooks#signature-verification).
+- **You compare in constant time**, with `timingSafeEqual` and not `===`.
+- **You refuse old deliveries.** More than 300 seconds from your clock means someone may be sending it again.
+- **You handle each `X-Orbit-Delivery` once.** Keep the IDs in a table with a unique key, not in memory.
+- **You refuse everything when the secret is missing.** An empty secret must not mean "skip the check".
+- **You can change the secret.** During a [rotation](/api-reference/webhooks#rotate-the-secret), accept the old and new one for about 10 minutes.
+- **You do not log the answers of the webhook routes.** They contain `signing_secret`.
+- **`WEBHOOK_ALLOW_PRIVATE_URLS` is not set in production.** Also set `NODE_ENV=production`, which turns off that option and the test faucet.
+
+The [Express example](https://github.com/Orbit-xyz/orbit-docs/tree/main/examples/express-webhook-receiver) does the first five, except that it keeps the IDs in memory.
+
+## Retries
+
+- **You send an [`Idempotency-Key`](/api-reference/idempotency)** when you create plans and subscriptions, and when you prepare and submit pulls.
+- **You save the key before you send the request**, and use the same one when you try again. A new key for each try protects nothing.
+- **You check before you pull again.** If you got `202` or no answer, the payment may have worked. Look up its transaction hash first.
+- **You know what the contract protects.** It allows one `pull_funds` per interval. It does not stop you from sending the same [payroll](/contracts/batch-disburse) twice.
+
+You can also [sign your requests](/api-reference/authentication#request-signing), and make that mandatory with `REQUIRE_REQUEST_SIGNATURES=true`.
+
+## What to trust
+
+- **A redirect or a message from the browser never gives access.** Wait for the webhook, or ask the API.
+- **For something expensive, you check the ledger.** Look up the transaction hash, and compare the contract, the event, the merchant, the token and the amount.
+- **You compare the token's contract ID**, not its name. Anyone can create a token called USDC.
+- **You refuse to sign unexpected transactions.** The [wallet challenge](/api-reference/create-subscription#request-a-challenge) must have sequence number `0`, so nobody can submit it.
+- **Amounts are whole numbers.** Use `BigInt` or integers in [raw units](/concepts/glossary#raw-units), never decimals.
+
+## Your customers
+
+- **You ask for a limited allowance.** Approve the payments you need, not the largest number possible. If something goes wrong, the allowance is the most a customer can lose.
+- **You show how to leave.** Customers can [cancel the vault](/contracts/cancel-vault) themselves, and set the allowance to zero.
+- **You store little personal data.** Do not write any on-chain, where it cannot be deleted.
+
+## Before mainnet
+
+- **You have read the [trust model](/concepts/trust-model)**, including what the admin of newer contract versions can do.
+- **There is an audit, and you have read it.** There is none today.
+- **Alerts are on** for the [health endpoints](/operations/monitoring), [dead letters](/api-reference/webhooks#dead-letters) and payments that fail.
+
+Found a problem in Orbit itself? Do not open a public issue. Report it [privately](https://github.com/Orbit-xyz/Orbit/security).

@@ -43,9 +43,9 @@ These are the fields of a backend plan.
   <Tab title="API">
     ```bash
     curl -X POST http://localhost:3001/plans \
+      -H "Authorization: Bearer orb_test_..." \
       -H "Content-Type: application/json" \
       -d '{
-        "merchant_id": "3f0c...",
         "name": "Pro Monthly",
         "usdc_amount": 290000000,
         "interval_seconds": 2592000

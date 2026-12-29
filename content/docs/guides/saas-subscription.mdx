@@ -1,0 +1,191 @@
+---
+title: "Build a SaaS subscription"
+description: "Run Orbit on your machine, sell a plan on testnet, receive a webhook, and pull the first payment."
+---
+
+By the end you have a page that sells a monthly plan. A customer subscribes with their wallet, your app gets a webhook, and you collect the first payment on Stellar Testnet.
+
+```mermaid
+sequenceDiagram
+  participant C as Customer
+  participant S as Your shop
+  participant A as Orbit API
+  participant L as Stellar
+  S->>A: Load the plan
+  C->>A: Sign the wallet challenge
+  C->>L: approve, then create_vault
+  S->>A: POST /subscriptions
+  A->>S: Webhook
+  S->>L: pull_funds, every 30 days
+```
+
+<Warning>
+  The shared testnet contract is older than the API. Two things work differently there, and this guide says where: the subscription stays `pending_vault`, and you pull with the CLI instead of the API. See [What changes later](#what-changes-later).
+</Warning>
+
+## Before you start
+
+- Node.js 22.18 or newer
+- The [Stellar CLI](https://developers.stellar.org/docs/tools/cli/install-cli)
+- A free [Supabase](https://supabase.com) project, for the database
+- The [Freighter](https://www.freighter.app) wallet, set to Testnet and funded with its **Fund with Friendbot** button. This is your customer.
+
+## Run Orbit
+
+<Steps>
+  <Step title="Create the tables">
+    Get the code. Then open the SQL editor of your Supabase project, paste all of `apps/backend/schema.sql`, and run it.
+
+    ```bash
+    git clone https://github.com/Orbit-xyz/Orbit.git
+    cd Orbit/apps/backend
+    ```
+
+    Do not use `npm run migrate:up` for this. It stops with an error at the moment, and `schema.sql` is complete enough for this guide.
+  </Step>
+
+  <Step title="Install">
+    ```bash
+    npm ci
+    npm update @stellar/stellar-sdk
+    ```
+
+    The second command matters. The locked version, 17.2.1, cannot read current testnet ledgers and fails with `unknown enum value 3`. Version 17.5.0 can.
+  </Step>
+
+  <Step title="Configure and start">
+    Run `cp .env.example .env`, and set these values in `.env`:
+
+    ```bash
+    SUPABASE_URL=https://<project>.supabase.co
+    SUPABASE_SERVICE_ROLE_KEY=<service role key>
+    # Test XLM, so nobody needs a USDC trustline.
+    # From: stellar contract id asset --asset native --network testnet
+    USDC_CONTRACT_ID=<contract id>
+    # Allows webhooks to localhost. Never set this in production.
+    WEBHOOK_ALLOW_PRIVATE_URLS=true
+    ```
+
+    ```bash
+    node index.js   # http://localhost:3001
+    ```
+  </Step>
+</Steps>
+
+## Create your merchant and plan
+
+<Steps>
+  <Step title="Create the merchant wallet">
+    ```bash
+    stellar keys generate acme --network testnet --fund
+    stellar keys address acme
+    ```
+  </Step>
+
+  <Step title="Add the merchant">
+    In the Supabase SQL editor, with the address you just got:
+
+    ```sql
+    insert into merchants (name, wallet_address) values ('Acme', 'G...') returning id;
+    ```
+  </Step>
+
+  <Step title="Create an API key">
+    In `apps/backend`, with the ID from the last step. The key is shown once.
+
+    ```bash
+    npm run create-api-key -- <merchant id> "Server key" test
+    export ORBIT_API_KEY=orb_test_...
+    ```
+  </Step>
+
+  <Step title="Create the plan">
+    29 units every 30 days. Amounts are [raw units](/concepts/glossary#raw-units) with 7 decimals. Keep the `id` from the answer.
+
+    ```bash
+    curl -X POST http://localhost:3001/plans \
+      -H "Authorization: Bearer $ORBIT_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{ "name": "Pro Monthly", "usdc_amount": 290000000, "interval_seconds": 2592000 }'
+    ```
+  </Step>
+</Steps>
+
+## Run the shop
+
+The shop is the [Next.js example](https://github.com/Orbit-xyz/orbit-docs/tree/main/examples/nextjs-subscription-checkout).
+
+<Steps>
+  <Step title="Register its webhook">
+    Keep `id` and `signing_secret` from the answer.
+
+    ```bash
+    curl -X POST http://localhost:3001/webhooks \
+      -H "Authorization: Bearer $ORBIT_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{ "url": "http://localhost:3000/api/webhooks/orbit" }'
+    ```
+  </Step>
+
+  <Step title="Start it">
+    ```bash
+    git clone --depth 1 https://github.com/Orbit-xyz/orbit-docs.git
+    cd orbit-docs/examples/nextjs-subscription-checkout
+    npm install
+    cp .env.example .env.local
+    ```
+
+    In `.env.local`, set `ORBIT_PLAN_ID` and `ORBIT_WEBHOOK_SECRET`. Then run `npm run dev` and open `http://localhost:3000`.
+  </Step>
+
+  <Step title="Subscribe">
+    Connect Freighter and subscribe. You sign three times: a challenge that proves the wallet is yours, `approve` for 12 payments, and `create_vault`. No payment is taken yet.
+
+    The status is `pending_vault`, because the API cannot read vaults on the shared contract. After 24 hours the API cancels such a subscription in its database. The vault stays on-chain.
+  </Step>
+
+  <Step title="Receive a webhook">
+    Orbit sends `subscription.created` when a subscription becomes `active`, so you will not get one here. Send a signed test instead:
+
+    ```bash
+    curl -X POST http://localhost:3001/webhooks/test \
+      -H "Authorization: Bearer $ORBIT_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{ "webhook_id": "<webhook id>", "event_type": "subscription.created" }'
+    ```
+
+    The event appears in the terminal of the shop. `app/api/webhooks/orbit/route.ts` checked its signature first. This route is where your app should give access.
+  </Step>
+</Steps>
+
+## Pull the first payment
+
+Only the merchant can sign this. Use your customer's Freighter address.
+
+```bash
+stellar contract invoke \
+  --id CAZBZBUWBSQYK2RZ6WHMXVDLIQHSU5WD7ANZYL6HLNSCRUOTNYCDYQNG \
+  --source acme --network testnet -- \
+  pull_funds --user <customer address> --merchant $(stellar keys address acme)
+```
+
+29 test XLM moves from the customer to you. Run it again and it fails, because 30 days have not passed. That rule is in the contract, so no bug in your code can charge twice in one cycle.
+
+A pull you make this way is not recorded by the API. It sends no `payment.settled` and creates no invoice.
+
+## What changes later
+
+Once a deployment has `get_vault`, which is in the contract source on `main`:
+
+| Step | Shared testnet contract | Newer contract |
+|---|---|---|
+| Subscribe | `pending_vault` | `active`, and `subscription.created` is sent |
+| Collect | `pull_funds` with the CLI | [`/trigger-pull`](/api-reference/trigger-pull) and [`/submit-pull`](/api-reference/submit-pull), or the automatic worker |
+| Payment record | None | `payment.settled` and an [invoice](/api-reference/invoices) |
+
+The commands on this page were run on 29 December 2026 against Orbit `3905bcc` and Stellar Testnet, with a plain PostgreSQL server in place of Supabase and a script in place of Freighter.
+
+## Next
+
+- [Handle failed payments](/guides/failed-payments)
+- [Security checklist](/guides/security-checklist), before you go live

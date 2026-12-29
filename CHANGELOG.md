@@ -10,12 +10,16 @@ Notable changes to the documentation site, newest first, grouped by week. Add an
 - 40 contract events, which the event decoder now also names.
 - API pages for [usage](https://orbit-docs-eta.vercel.app/api-reference/usage), [invoices](https://orbit-docs-eta.vercel.app/api-reference/invoices), the [relayer](https://orbit-docs-eta.vercel.app/api-reference/relayer), [rates and RPC](https://orbit-docs-eta.vercel.app/api-reference/rates-and-rpc), [price changes](https://orbit-docs-eta.vercel.app/subscriptions/price-changes) and [managing a subscription](https://orbit-docs-eta.vercel.app/subscriptions/manage-subscriptions). The OpenAPI file now covers 185 of 192 routes. The other seven are organizations (#71).
 - Pages for [plan migrations](https://orbit-docs-eta.vercel.app/subscriptions/plan-migrations), [gift passes](https://orbit-docs-eta.vercel.app/subscriptions/gift-passes), [cancellation surveys](https://orbit-docs-eta.vercel.app/subscriptions/cancellation-surveys), [custom domains](https://orbit-docs-eta.vercel.app/checkout/custom-domains), [paying on a phone](https://orbit-docs-eta.vercel.app/checkout/phone-handover), [payroll records](https://orbit-docs-eta.vercel.app/payroll/records-and-contacts), [merchant sign-in](https://orbit-docs-eta.vercel.app/api-reference/wallet-sign-in), [merchant profile](https://orbit-docs-eta.vercel.app/api-reference/merchant-profile), [notifications](https://orbit-docs-eta.vercel.app/api-reference/notifications), [multi-signature](https://orbit-docs-eta.vercel.app/api-reference/multisig), [credentials](https://orbit-docs-eta.vercel.app/api-reference/credentials), [Stripe and Shopify](https://orbit-docs-eta.vercel.app/api-reference/integrations), [compliance](https://orbit-docs-eta.vercel.app/api-reference/compliance) and [health and snapshots](https://orbit-docs-eta.vercel.app/operations/health-and-snapshots).
+- Guides: [build a SaaS subscription](https://orbit-docs-eta.vercel.app/guides/saas-subscription), [handle failed payments](https://orbit-docs-eta.vercel.app/guides/failed-payments), [migrate from Stripe Billing](https://orbit-docs-eta.vercel.app/guides/migrate-from-stripe) and a [security checklist](https://orbit-docs-eta.vercel.app/guides/security-checklist). Also a [glossary](https://orbit-docs-eta.vercel.app/concepts/glossary).
+- The Express webhook example keeps track of who has access, in `billing.ts`.
 - How dunning relates to the vault's `payment_status` (#39), and the names of the on-chain split errors (#40).
 
 ### Fixed
 
 - The arguments of `record_failed_pull` were in the wrong order, and a failed `pull_funds` was said to save the defaulted status. It does not.
 - The trust model left `batch_disburse_delegated` out of the functions a pause stops.
+- Setup notes from running the API at the pinned commit: update the Stellar SDK, use `schema.sql` and not `migrate:up`, and add two missing columns before using the merchant profile.
+- `/trigger-pull` does not work with the shared testnet contract, and the RPC proxy needs `params`. The pages did not say so.
 - The payload of `subscription.price_change_authorized` was listed with a `plan_id` it does not have, and the OpenAPI subscription status had no `cancelling`.
 
 ## Week of 2026-12-21

@@ -60,7 +60,7 @@ Does the same as `/api/churn-survey/submit`. Both allow 10 requests per IP addre
 
 ## Offer a discount to stay
 
-First set `retention_offer_percent` (1 to 99) and `retention_offer_cycles` (1 to 12) in the [merchant profile](/api-reference/merchant-profile).
+First set `retention_offer_percent` (1 to 99) and `retention_offer_cycles` (1 to 12) in the [merchant profile](/api-reference/merchant-profile). On a new database, [add two missing columns](/api-reference/merchant-profile) first, or this returns `500`.
 
 <Endpoint method="POST" path="/subscriptions/{id}/apply-retention-coupon" />
 

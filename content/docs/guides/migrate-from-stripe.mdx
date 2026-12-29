@@ -1,0 +1,77 @@
+---
+title: "Migrate from Stripe Billing"
+description: "Move subscribers from cards to Orbit without charging anyone twice."
+---
+
+You cannot import a card subscription. Orbit pulls from a wallet, so each customer has to connect one and sign. Plan for a period where both systems run, and expect some customers to stay on cards.
+
+<Warning>
+  Orbit is on testnet, and its contract is not audited. Practise this there. Do not move paying customers until there is a [mainnet deployment](/roadmap).
+</Warning>
+
+## What is different
+
+| Stripe Billing | Orbit |
+|---|---|
+| Charges on a calendar date | Allows a pull every `interval_seconds`. "Monthly" is 30 days, about 12.2 payments a year |
+| Can charge a card for years | The allowance ends after about 180 days at most. The customer signs again |
+| Prorates a plan change | No proration |
+| Refunds and chargebacks | You can [refund](/subscriptions/manage-subscriptions#refund). There are no chargebacks |
+| Tax calculation | None. Do this yourself |
+| Changes the price for everybody | Each customer has to [sign a higher price](/subscriptions/price-changes) |
+| `invoice.paid` | `payment.settled` |
+| `invoice.payment_failed` | `subscription.past_due` |
+| `customer.subscription.deleted` | `subscription.cancelled` |
+
+## Move the customers
+
+<Steps>
+  <Step title="See both in one place">
+    [Connect Stripe](/api-reference/integrations#stripe) to Orbit, and [`GET /billing/unified-summary`](/api-reference/integrations#revenue-in-one-place) adds up revenue from both. Only Stripe subscriptions created **after** you connect are counted. Orbit does not import the ones you already have.
+  </Step>
+
+  <Step title="Create the same plans">
+    One [Orbit plan](/api-reference/create-plan) for each Stripe price. For a price in USD or EUR, send `currency` and `price_amount`. To keep the yearly total the same, remember that 30-day plans bill slightly more often than monthly ones.
+  </Step>
+
+  <Step title="Send new customers to Orbit first">
+    Test with new customers before you move old ones. Your app should read access from one place, whichever system the customer pays with.
+  </Step>
+
+  <Step title="Invite existing customers">
+    Make a [payment link](/api-reference/payment-links) for each plan. Turn on `collect_email`, so you can match the wallet to the Stripe customer: the address is saved as `metadata.customer_email`. Customers can type any address, so confirm it before you change an account.
+  </Step>
+
+  <Step title="Stop Stripe at the end of the period">
+    When the Orbit subscription is `active`, tell Stripe to stop renewing. The customer keeps what they paid for.
+
+    ```bash
+    curl https://api.stripe.com/v1/subscriptions/sub_... \
+      -u "$STRIPE_SECRET_KEY:" \
+      -d cancel_at_period_end=true
+    ```
+  </Step>
+
+  <Step title="Take the first Orbit payment after that">
+    See the next section. This is where a customer can be charged twice.
+  </Step>
+</Steps>
+
+## Do not charge twice
+
+A new vault can be pulled **at once**, and the API sets `next_billing_date` to the moment of subscribing. If the Stripe period has 20 days left, the customer would pay for those days twice.
+
+| How you pull | What to do |
+|---|---|
+| Yourself, with [`/trigger-pull`](/api-reference/trigger-pull) or a script | Save the Stripe `current_period_end`, and do not pull before it |
+| Automatic worker | Invite each customer when their Stripe period ends. The worker charges a new subscription right away, and there is no setting to delay it |
+
+A [free trial](/contracts/create-vault-with-trial) that lasts until the period ends would make the contract itself wait. It is **Preview**, and the hosted checkout does not create trial vaults.
+
+Run Stripe's cancellation only after `subscription.created` arrives, never after the redirect. If the customer leaves halfway, they still have their card subscription.
+
+## Go back
+
+Until the Stripe period ends, set `cancel_at_period_end=false` and [cancel the Orbit subscription](/subscriptions/manage-subscriptions#cancel). After that, the customer has to start a new card subscription.
+
+Checked against [`stripe-billing.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/stripe-billing.js) and [`recurring-pulls.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/recurring-pulls.js) at `3905bcc`.

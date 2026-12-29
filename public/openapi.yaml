@@ -6986,6 +6986,7 @@ paths:
               jsonrpc: '2.0'
               id: 1
               method: getLatestLedger
+              params: {}
       responses:
         '200':
           description: The JSON-RPC answer. `cached` is `true` when it came from the cache
@@ -7006,11 +7007,36 @@ paths:
                   cached:
                     type: boolean
         '400':
-          description: The method or its params are not allowed, or the RPC server refused the request
+          description: The method or its params are not allowed, or the RPC server refused the request. In the second case `error` is the JSON-RPC error object
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                oneOf:
+                - type: object
+                  required:
+                  - error
+                  properties:
+                    error:
+                      type: string
+                - type: object
+                  required:
+                  - jsonrpc
+                  - error
+                  properties:
+                    jsonrpc:
+                      type: string
+                    id:
+                      type:
+                      - string
+                      - number
+                      - 'null'
+                    error:
+                      type: object
+                      properties:
+                        code:
+                          type: integer
+                        message:
+                          type: string
         '429':
           $ref: '#/components/responses/RateLimited'
         '503':

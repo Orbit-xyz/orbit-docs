@@ -11,6 +11,10 @@ Billing a cycle takes two calls, and the merchant's secret key never leaves thei
 2. The merchant **signs it in their wallet** (Freighter, a hardware wallet, or a KMS).
 3. **[`POST /submit-pull`](/api-reference/submit-pull)** checks the signed transaction, submits it and waits for confirmation.
 
+<Note>
+  The API reads the vault with `get_vault` first. The shared testnet deployment `CAZBZBUW...CDYQNG` does not have it, so there this route returns `500` with `get_vault simulation failed`. Pull with the [CLI](/guides/saas-subscription#pull-the-first-payment) instead.
+</Note>
+
 Requires an [API key](/api-reference/authentication). Accepts an optional [request signature](/api-reference/authentication#request-signing) and [`Idempotency-Key`](/api-reference/idempotency).
 
 ## Body

@@ -1,0 +1,108 @@
+---
+title: "Glossary"
+description: "Short explanations of the words used in these docs."
+---
+
+## Allowance
+
+How much of a token a customer lets Orbit move, set with `approve` on the token. It has an end date, and the customer can set it to zero at any time. See [Sizing the allowance](/concepts/allowance-vaults#sizing-the-allowance).
+
+## Approve
+
+The token function that sets an [allowance](#allowance). It moves no money.
+
+## Dunning
+
+What Orbit does after a payment fails: reminders and new tries over several days, then cancellation. It runs in the Merchant API, not in the contract. See [Dunning](/subscriptions/dunning).
+
+## Entrypoint
+
+A contract function you can call from outside, such as `pull_funds`.
+
+## Epoch
+
+One [interval](#interval) of a [metered vault](#metered-vault). The spending limit starts again in each epoch.
+
+## Grace period
+
+Extra time after a missed payment, during which the vault can still be paid. It is stored on-chain, and starts when the merchant reports the missed payment. See [Trials and grace periods](/subscriptions/free-trials-and-grace-periods).
+
+## Idempotency key
+
+A name you give to a request, so that sending it again does not do the work twice. See [Idempotency](/api-reference/idempotency).
+
+## Interval
+
+The shortest time between two pulls, in seconds. `2592000` is 30 days. It is not a calendar month.
+
+## Keeper
+
+A program that starts pulls when they are due. The contract does nothing by itself.
+
+## Ledger
+
+One block of the Stellar network. A new one closes about every 5 seconds. Its timestamp is the only clock the contract uses.
+
+## Merchant
+
+The account that gets paid. Only the merchant can sign a pull.
+
+## Metered vault
+
+A vault with a limit per interval instead of a fixed price. The merchant pulls what was used, up to the limit. See [Metered billing](/subscriptions/metered-billing).
+
+## Plan
+
+A price and an interval, stored in the Merchant API. The contract can also store plans. The two are [not kept in sync](/subscriptions/plans#they-are-not-kept-in-sync).
+
+## Preview
+
+A label in these docs. The function is in the contract source on `main`, but not in the shared testnet deployment.
+
+## Pull
+
+A payment that the merchant starts with [`pull_funds`](/contracts/pull-funds), inside the limits the customer signed.
+
+## Raw units
+
+Token amounts as whole numbers, without a decimal point. USDC on Stellar has 7 decimals, so `290000000` is 29 USDC. The contract accepts nothing else. Try the [converter](/subscriptions/billing-cycles#convert-amounts-and-intervals).
+
+## Relayer
+
+A service that pays the network fee, so that the merchant or customer needs no XLM. See [Relayer](/api-reference/relayer).
+
+## SAC
+
+Stellar Asset Contract. It lets contracts use a normal Stellar asset, such as USDC or XLM. Its address starts with `C`.
+
+## Simulation
+
+A test run of a transaction on an RPC server. It changes nothing, and shows the fee and whether the call would fail.
+
+## Soroban
+
+The smart contract platform of Stellar.
+
+## Subscriber
+
+The customer. Their money stays in their own wallet until a pull.
+
+## Subscription
+
+The Merchant API's record of a customer on a plan. The [vault](#vault) is the part on-chain.
+
+## Trustline
+
+A setting that lets a Stellar account hold an asset such as USDC. XLM needs none.
+
+## TTL
+
+Time to live. Soroban archives data that nobody has used or extended for a while. An archived vault has to be restored before it can be used.
+
+## Vault
+
+The on-chain agreement between one customer and one merchant: amount, interval and token. It holds rules, not money. See [Allowance vaults](/concepts/allowance-vaults).
+
+## XDR
+
+The binary format of Stellar transactions, usually shown as base64 text that starts with `AAAA`.
