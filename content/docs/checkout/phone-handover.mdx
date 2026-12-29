@@ -1,0 +1,45 @@
+---
+title: "Pay on a phone"
+description: "Start checkout on a computer and finish it with a wallet on a phone."
+---
+
+The computer shows a QR code. The customer scans it, pays on the phone, and the computer sees the result.
+
+```mermaid
+sequenceDiagram
+  participant D as Computer
+  participant A as Orbit API
+  participant P as Phone
+  D->>A: POST /handover/sessions
+  A-->>D: Session ID, shown as a QR code
+  P->>P: Scan, create the vault, POST /subscriptions
+  P->>A: POST /handover/sessions/id/complete
+  D->>A: GET /handover/sessions/id
+  A-->>D: confirmed
+```
+
+None of these routes needs an API key.
+
+<Endpoint method="POST" path="/handover/sessions" />
+
+Send `plan_id`. The session lives for 5 minutes. One device can have 5 open sessions.
+
+<Endpoint method="GET" path="/handover/sessions/{id}" />
+
+Ask every few seconds while the QR code is on screen. `410` means the session expired, so open a new one. `expiresAt` is in **milliseconds**.
+
+<Endpoint method="POST" path="/handover/sessions/{id}/complete" />
+
+The phone sends `tx_hash`, `customer_wallet_address` and `subscription_id`. Orbit reads the transaction and accepts it only if it created a vault for this plan, wallet, price and interval, after the session was opened.
+
+<Warning>
+  Treat `confirmed` as good news for the screen. Give access from your server, after a [webhook](/api-reference/webhooks) or your own check.
+</Warning>
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `REDIS_URL` | None | Shares sessions between servers. Without it, each server only knows its own sessions |
+| `HANDOVER_IP_RATE_LIMIT_MAX` | `10` | New sessions per minute per IP address |
+| `HANDOVER_PLAN_RATE_LIMIT_MAX` | `60` | New sessions per minute per plan |
+
+Checked against [`handover-sessions.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/handover-sessions.js) at `3905bcc`.

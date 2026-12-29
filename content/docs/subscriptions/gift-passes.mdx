@@ -1,0 +1,83 @@
+---
+title: "Gift passes"
+description: "Buy prepaid months of a plan and hand them out as codes."
+---
+
+A gift pass is a code for prepaid months of a plan. The merchant pays for a batch first. Whoever has a code can claim it with their own wallet, and is not charged for those months.
+
+```mermaid
+sequenceDiagram
+  participant M as Merchant
+  participant A as Orbit API
+  participant C as Person with a code
+  M->>A: POST /gift-passes/create
+  M->>A: POST /gift-passes/id/payment
+  M->>M: Sign and submit the transfer
+  M->>A: POST /gift-passes/confirm-payment
+  A-->>M: Codes, shown once
+  M->>C: Send a code
+  C->>A: POST /gift-passes/challenge, then /claim
+```
+
+## Buy a batch
+
+<Endpoint method="POST" path="/gift-passes/create" />
+
+```bash
+curl -X POST http://localhost:3001/gift-passes/create \
+  -H "Authorization: Bearer $ORBIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "plan_id": "'$PLAN_ID'", "quantity": 10, "months": 3 }'
+```
+
+`quantity` is 1 to 100 and `months` is 1 to 120. The plan must be priced in USDC with a 30-day interval (`2592000` seconds).
+
+<Endpoint method="POST" path="/gift-passes/{id}/payment" />
+
+Use the batch ID. It returns a USDC transfer to `GIFT_PASS_PAYMENT_DESTINATION`, which must not be the merchant's own wallet. Sign it with the merchant wallet and submit it.
+
+<Endpoint method="POST" path="/gift-passes/confirm-payment" />
+
+Send `batch_id` and `tx_hash`. Orbit checks the payment on-chain, then returns the codes.
+
+<Warning>
+  Codes are shown **once**. Orbit stores only their hashes. Save them right away.
+</Warning>
+
+A code works for 12 months, or for as many months as the pass if that is longer.
+
+## Claim a code
+
+These routes need no API key.
+
+<Endpoint method="POST" path="/gift-passes/challenge" />
+
+Send `code` and `wallet_address`. Sign the returned `transaction` with that wallet. It is only a proof and can never be submitted. You have 15 minutes.
+
+<Endpoint method="POST" path="/gift-passes/claim" />
+
+```json
+{
+  "code": "ORB-...",
+  "wallet_address": "G...",
+  "wallet_proof": { "challenge_id": "...", "signed_transaction": "AAAA..." }
+}
+```
+
+`entitlement.prepaid_until` says how long the subscription is paid for.
+
+## List and revoke
+
+<Endpoint method="GET" path="/gift-passes" />
+
+<Endpoint method="POST" path="/gift-passes/revoke" />
+
+<Endpoint method="DELETE" path="/gift-passes/{id}" />
+
+You can revoke a whole batch or one pass. Claimed passes stay valid. Revoking does not refund the payment.
+
+<Endpoint method="PATCH" path="/gift-passes/{id}" />
+
+Always returns `405`. It exists only to tell old clients that a claim needs a wallet proof.
+
+Checked against [`gift-passes.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/gift-passes.js) at `3905bcc`.

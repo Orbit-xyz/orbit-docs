@@ -1,0 +1,46 @@
+---
+title: "Merchant sign-in"
+description: "Sign in to a dashboard with a Stellar wallet and get a session token."
+---
+
+A dashboard signs the merchant in with a wallet, not a password. For server code, use an [API key](/api-reference/authentication).
+
+<Steps>
+  <Step title="Ask for a message">
+    <Endpoint method="POST" path="/auth/wallet/challenge" />
+
+    Send `{ "address": "G..." }`. The message is valid for 5 minutes and works once.
+  </Step>
+  <Step title="Sign it">
+    Sign the exact `message` text with the wallet (SEP-53 message signing). In Freighter this is `signMessage`.
+  </Step>
+  <Step title="Get a session">
+    <Endpoint method="POST" path="/auth/wallet/verify" />
+
+    ```json
+    { "nonce": "...", "signature": "base64...", "name": "Acme" }
+    ```
+
+    A new wallet gets a new merchant account. For a wallet that already has one, `name` changes its name, so leave it out when signing in again.
+  </Step>
+</Steps>
+
+The token starts with `oms_` and lasts 12 hours. Send it like an API key: `Authorization: Bearer oms_...`. It works on the merchant routes.
+
+<Endpoint method="GET" path="/auth/wallet/session" />
+
+<Endpoint method="POST" path="/auth/wallet/signout" />
+
+Signing out ends the session on the server.
+
+<Warning>
+  Keep the token out of URLs and logs. For 12 hours it can do what the merchant can do.
+</Warning>
+
+Limits: 10 messages per IP address and 5 per wallet every 5 minutes.
+
+## Customer sign-in is different
+
+Customers use the [customer portal](/subscriptions/customer-portal), and `/analytics` has [its own session](/api-reference/analytics).
+
+Checked against [`routes/wallet-auth.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/routes/wallet-auth.js) at `3905bcc`.

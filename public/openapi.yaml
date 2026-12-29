@@ -44,6 +44,30 @@ tags:
     description: Transactions whose network fee the server pays.
   - name: Rates and RPC
     description: Public exchange rates and read-only Soroban calls.
+  - name: Plan migrations
+    description: Move subscribers to another plan.
+  - name: Gift passes
+    description: Prepaid months as codes.
+  - name: Custom domains
+    description: Checkout on your own domain.
+  - name: Checkout handover
+    description: Start checkout on a computer and finish on a phone.
+  - name: Merchant sign-in
+    description: Wallet sessions for dashboards.
+  - name: Notifications
+    description: Dashboard messages and email templates.
+  - name: Multi-signature
+    description: Collect signatures for one transaction.
+  - name: Cancellation surveys
+    description: Why customers leave, and stay offers.
+  - name: Credentials
+    description: Signed proof of an active subscription.
+  - name: Compliance
+    description: Audit log, tax records and erasure.
+  - name: Integrations
+    description: Stripe and Shopify.
+  - name: Merchant profile
+    description: Name, brand and offers.
 paths:
   /coupons:
     post:
@@ -7044,6 +7068,5518 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /plan-migrations:
+    get:
+      tags:
+      - Plan migrations
+      summary: List migrations
+      description: Needs the `viewer` role and, for a scoped key, `subscribers:read`.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Migrations, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - campaigns
+                properties:
+                  campaigns:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PlanMigration'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+    post:
+      tags:
+      - Plan migrations
+      summary: Start a migration
+      description: Closes the old plan to new customers and makes a link for each active subscriber. Needs
+        the `admin` role and, for a scoped key, `plans:write`.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - legacy_plan_id
+              - target_plan_id
+              - sunset_at
+              properties:
+                legacy_plan_id:
+                  type: string
+                  format: uuid
+                target_plan_id:
+                  type: string
+                  format: uuid
+                sunset_at:
+                  type: string
+                  format: date-time
+                  description: When the links stop working. Must be in the future
+                discount_percent:
+                  type: integer
+                  minimum: 0
+                  maximum: 90
+                  default: 0
+      responses:
+        '201':
+          description: Migration started
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - campaign
+                properties:
+                  campaign:
+                    $ref: '#/components/schemas/PlanMigration'
+        '400':
+          description: Invalid request, or the plans cannot be migrated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: A plan was not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '409':
+          description: A migration already exists for this plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: '`PLAN_MIGRATION_LINK_SECRET` or the contracts are not set'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /plan-migration-links/{token}:
+    get:
+      tags:
+      - Plan migrations
+      summary: Read a migration link
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          description: The token at the end of the migration link
+      responses:
+        '200':
+          description: What the subscriber is asked to accept
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - wallet_address
+                - subscription_id
+                - merchant_wallet
+                - legacy_plan_name
+                - target_plan_name
+                - amount_units
+                - interval_seconds
+                - expires_at
+                - token_contract_id
+                - contract_id
+                - network_passphrase
+                - memo
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - pending
+                    - migrated
+                  wallet_address:
+                    type: string
+                  subscription_id:
+                    type: string
+                    format: uuid
+                  merchant_wallet:
+                    type: string
+                  legacy_plan_name:
+                    type: string
+                  target_plan_name:
+                    type: string
+                  amount_units:
+                    type: string
+                    description: Raw token units
+                    example: '290000000'
+                  interval_seconds:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+                  token_contract_id:
+                    type: string
+                  contract_id:
+                    type: string
+                  network_passphrase:
+                    type: string
+                  memo:
+                    type: string
+        '400':
+          description: The link is not valid (`invalid_link`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '404':
+          description: Migration request not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '410':
+          description: The link has expired (`expired_link`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server is not fully set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /plan-migration-links/{token}/prepare:
+    post:
+      tags:
+      - Plan migrations
+      summary: Prepare a migration transaction
+      description: 'Call it twice: first `allowance`, then `vault_terms`.'
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          description: The token at the end of the migration link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - step
+              properties:
+                step:
+                  type: string
+                  enum:
+                  - allowance
+                  - vault_terms
+      responses:
+        '200':
+          description: Transaction to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - transaction_xdr
+                - network_passphrase
+                properties:
+                  transaction_xdr:
+                    type: string
+                    description: Base64 XDR
+                  network_passphrase:
+                    type: string
+        '400':
+          description: The link is not valid (`invalid_link`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '404':
+          description: Migration request not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '409':
+          description: Already migrated, `subscription_changed` or `shared_vault`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '410':
+          description: The link has expired (`expired_link`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server is not fully set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /plan-migration-links/{token}/confirm:
+    post:
+      tags:
+      - Plan migrations
+      summary: Confirm a migration
+      description: Checks both transactions and the vault.
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          description: The token at the end of the migration link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - allowance_tx_hash
+              - vault_tx_hash
+              properties:
+                allowance_tx_hash:
+                  type: string
+                  pattern: ^[a-fA-F0-9]{64}$
+                vault_tx_hash:
+                  type: string
+                  pattern: ^[a-fA-F0-9]{64}$
+      responses:
+        '200':
+          description: Migrated
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - migrated
+                  transaction_hash:
+                    type: string
+        '400':
+          description: The link is not valid (`invalid_link`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '404':
+          description: Migration request not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '409':
+          description: Not confirmed yet, or the vault does not have the new terms yet (`vault_not_updated`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '410':
+          description: The link has expired (`expired_link`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '422':
+          description: The transactions are not for this migration (`wrong_transaction`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server is not fully set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /gift-passes:
+    get:
+      tags:
+      - Gift passes
+      summary: List gift passes
+      description: Codes are never shown again. Needs the `viewer` role and, for a scoped key, `subscribers:read`.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Up to 1,000 passes, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - passes
+                properties:
+                  passes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GiftPass'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /gift-passes/create:
+    post:
+      tags:
+      - Gift passes
+      summary: Create a batch
+      description: Creates a batch to pay for. No codes exist yet. Needs the `admin` role and, for a scoped
+        key, `plans:write`.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - plan_id
+              - quantity
+              - months
+              properties:
+                plan_id:
+                  type: string
+                  format: uuid
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                months:
+                  type: integer
+                  minimum: 1
+                  maximum: 120
+      responses:
+        '201':
+          description: Batch waiting for payment
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - batch
+                properties:
+                  batch:
+                    $ref: '#/components/schemas/GiftBatch'
+        '400':
+          description: Invalid request, or not a 30-day USDC plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Plan not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '409':
+          description: The plan is closed to new customers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The USDC contract or `GIFT_PASS_PAYMENT_DESTINATION` is not set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /gift-passes/{id}/payment:
+    post:
+      tags:
+      - Gift passes
+      summary: Prepare the payment
+      description: '`id` is the batch ID. The merchant wallet signs the transfer. Needs the `admin` role
+        and, for a scoped key, `plans:write`.'
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Transaction to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - transaction_xdr
+                - network_passphrase
+                - batch
+                properties:
+                  transaction_xdr:
+                    type: string
+                    description: Base64 XDR
+                  network_passphrase:
+                    type: string
+                  batch:
+                    $ref: '#/components/schemas/GiftBatch'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Gift batch not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '409':
+          description: The batch is already paid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server is not fully set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /gift-passes/confirm-payment:
+    post:
+      tags:
+      - Gift passes
+      summary: Confirm the payment and get the codes
+      description: The codes are returned only once. Needs the `admin` role and, for a scoped key, `plans:write`.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - batch_id
+              - tx_hash
+              properties:
+                batch_id:
+                  type: string
+                  format: uuid
+                tx_hash:
+                  type: string
+                  pattern: ^[a-fA-F0-9]{64}$
+      responses:
+        '201':
+          description: Passes with their codes
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - passes
+                properties:
+                  passes:
+                    type: array
+                    items:
+                      allOf:
+                      - $ref: '#/components/schemas/GiftPass'
+                      - type: object
+                        required:
+                        - code
+                        - claim_url
+                        properties:
+                          code:
+                            type: string
+                            example: ORB-0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a
+                          claim_url:
+                            type: string
+                            description: Path on your checkout site
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Gift batch not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '409':
+          description: Not confirmed yet, or the codes were already returned (`codes_already_revealed`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '422':
+          description: The transaction does not pay for this batch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /gift-passes/revoke:
+    post:
+      tags:
+      - Gift passes
+      summary: Revoke a batch
+      description: Revokes every unclaimed pass of a batch. Needs the `admin` role and, for a scoped key,
+        `plans:write`.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - batch_id
+              properties:
+                batch_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Number of passes revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - revoked
+                properties:
+                  revoked:
+                    type: integer
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Gift batch not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /gift-passes/{id}:
+    delete:
+      tags:
+      - Gift passes
+      summary: Revoke one pass
+      description: Needs the `admin` role and, for a scoped key, `plans:write`.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Pass revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - revoked
+                - pass
+                properties:
+                  revoked:
+                    type: boolean
+                  pass:
+                    $ref: '#/components/schemas/GiftPass'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: No unclaimed pass with this ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+    patch:
+      tags:
+      - Gift passes
+      summary: Not supported
+      description: Always returns `405`. Passes are claimed with `POST /gift-passes/claim`. Needs the `admin`
+        role and, for a scoped key, `plans:write`.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Not supported
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /gift-passes/challenge:
+    post:
+      tags:
+      - Gift passes
+      summary: Ask for a wallet challenge
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              - wallet_address
+              properties:
+                code:
+                  type: string
+                wallet_address:
+                  type: string
+      responses:
+        '200':
+          description: Challenge to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - challenge_id
+                - transaction
+                - network_passphrase
+                - expires_at
+                properties:
+                  challenge_id:
+                    type: string
+                    format: uuid
+                  transaction:
+                    type: string
+                    description: Unsigned transaction to sign. It can never be submitted
+                  network_passphrase:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '404':
+          description: '`invalid_code`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '409':
+          description: '`code_already_claimed`, `payment_required` or `claim_conflict`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '410':
+          description: '`code_revoked` or `code_expired`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /gift-passes/claim:
+    post:
+      tags:
+      - Gift passes
+      summary: Claim a pass
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              - wallet_address
+              - wallet_proof
+              properties:
+                code:
+                  type: string
+                wallet_address:
+                  type: string
+                wallet_proof:
+                  type: object
+                  required:
+                  - challenge_id
+                  - signed_transaction
+                  properties:
+                    challenge_id:
+                      type: string
+                      format: uuid
+                    signed_transaction:
+                      type: string
+                      description: Base64 XDR
+      responses:
+        '200':
+          description: Pass claimed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - pass
+                - entitlement
+                properties:
+                  pass:
+                    $ref: '#/components/schemas/GiftPass'
+                  entitlement:
+                    type:
+                    - object
+                    - 'null'
+                    properties:
+                      subscription_id:
+                        type: string
+                        format: uuid
+                      starts_at:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      prepaid_until:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      payment_tx_hash:
+                        type:
+                        - string
+                        - 'null'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '401':
+          description: The wallet proof is missing or was used (`wallet_proof_required`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '404':
+          description: '`invalid_code`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '409':
+          description: '`code_already_claimed`, `payment_required` or `claim_conflict`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '410':
+          description: '`code_revoked` or `code_expired`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /domains:
+    get:
+      tags:
+      - Custom domains
+      summary: List domains
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Domains, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - domains
+                properties:
+                  domains:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Domain'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+      - Custom domains
+      summary: Add a domain
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - domain
+              properties:
+                domain:
+                  type: string
+            example:
+              domain: pay.example.com
+      responses:
+        '201':
+          description: Domain added
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - domain
+                properties:
+                  domain:
+                    $ref: '#/components/schemas/Domain'
+        '400':
+          description: Not a valid hostname
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: You already added this domain
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /domains/{id}:
+    delete:
+      tags:
+      - Custom domains
+      summary: Remove a domain
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Domain removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - deleted
+                - id
+                properties:
+                  deleted:
+                    type: boolean
+                  id:
+                    type: string
+                    format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Domain not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /domains/{id}/verify:
+    post:
+      tags:
+      - Custom domains
+      summary: Check the DNS records now
+      description: Returns `200` even when the records are missing. Read `verified`. Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Result of the check
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - verified
+                - domain
+                properties:
+                  verified:
+                    type: boolean
+                  domain:
+                    $ref: '#/components/schemas/Domain'
+                  certificate_status:
+                    type: string
+                  dns:
+                    type: object
+                    properties:
+                      txtMatch:
+                        type: boolean
+                      cnameMatch:
+                        type: boolean
+                      verified:
+                        type: boolean
+                  error:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Domain not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Another merchant has verified this domain
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Wait 5 seconds between checks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /domains/{id}/slugs:
+    post:
+      tags:
+      - Custom domains
+      summary: Add a short path
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - slug
+              - plan_id
+              properties:
+                slug:
+                  type: string
+                  pattern: ^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$
+                plan_id:
+                  type: string
+                  format: uuid
+            example:
+              slug: pro
+              plan_id: 8a1f0c52-9d8b-4f3e-9c55-2b8f7a4e6d10
+      responses:
+        '201':
+          description: Path added
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - slug
+                - domain
+                properties:
+                  slug:
+                    $ref: '#/components/schemas/DomainSlug'
+                  domain:
+                    $ref: '#/components/schemas/Domain'
+        '400':
+          description: Invalid slug or plan ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Domain or plan not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The domain is not verified yet, or the path is taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /domains/{id}/slugs/{slugId}:
+    delete:
+      tags:
+      - Custom domains
+      summary: Remove a short path
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: slugId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Path removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - deleted
+                properties:
+                  deleted:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Domain or path not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /domains/resolve:
+    get:
+      tags:
+      - Custom domains
+      summary: Find the plan behind an address
+      description: Used by the checkout site.
+      security: []
+      parameters:
+      - name: hostname
+        in: query
+        required: false
+        description: For example `pay.example.com`
+        schema:
+          type: string
+      - name: slug
+        in: query
+        required: false
+        description: For example `pro`
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The plan
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - plan_id
+                - slug
+                properties:
+                  plan_id:
+                    type: string
+                    format: uuid
+                  slug:
+                    type: string
+        '404':
+          description: Unknown or unverified domain, or unknown path
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /handover/sessions:
+    post:
+      tags:
+      - Checkout handover
+      summary: Open a session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - plan_id
+              properties:
+                plan_id:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Session open for 5 minutes
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - session
+                properties:
+                  session:
+                    $ref: '#/components/schemas/HandoverSession'
+        '400':
+          description: Invalid plan ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Plan not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server is not fully set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /handover/sessions/{id}:
+    get:
+      tags:
+      - Checkout handover
+      summary: Read a session
+      security: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9a-f]{48}$
+      responses:
+        '200':
+          description: The session
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - session
+                properties:
+                  session:
+                    $ref: '#/components/schemas/HandoverSession'
+        '410':
+          description: Expired or unknown
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - session
+                properties:
+                  session:
+                    type: object
+                    required:
+                    - status
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                        - expired
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server cannot read sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /handover/sessions/{id}/complete:
+    post:
+      tags:
+      - Checkout handover
+      summary: Complete a session
+      description: Checks the vault on-chain.
+      security: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9a-f]{48}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - tx_hash
+              - customer_wallet_address
+              - subscription_id
+              properties:
+                tx_hash:
+                  type: string
+                  pattern: ^[a-fA-F0-9]{64}$
+                customer_wallet_address:
+                  type: string
+                subscription_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - session
+                properties:
+                  session:
+                    $ref: '#/components/schemas/HandoverSession'
+        '400':
+          description: A field is missing or invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The subscription is not for this plan and wallet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Already completed with other values
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Expired or unknown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: No matching vault was created in this transaction
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server is not fully set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/wallet/challenge:
+    post:
+      tags:
+      - Merchant sign-in
+      summary: Ask for a message to sign
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - address
+              properties:
+                address:
+                  type: string
+      responses:
+        '200':
+          description: Message to sign, valid for 5 minutes
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - nonce
+                - message
+                - expires_at
+                properties:
+                  nonce:
+                    type: string
+                  message:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+        '400':
+          description: Invalid wallet address
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/wallet/verify:
+    post:
+      tags:
+      - Merchant sign-in
+      summary: Sign in
+      description: Creates the merchant if the wallet is new.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - nonce
+              - signature
+              properties:
+                nonce:
+                  type: string
+                signature:
+                  type: string
+                  description: Base64 signature of the message
+                name:
+                  type: string
+                  description: Merchant name, at least 2 characters
+      responses:
+        '200':
+          description: Signed in for 12 hours
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - token
+                - expires_at
+                - user
+                properties:
+                  token:
+                    type: string
+                    example: oms_...
+                  expires_at:
+                    type: string
+                    format: date-time
+                  user:
+                    $ref: '#/components/schemas/Merchant'
+        '400':
+          description: A field is missing or invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The signature is wrong, or the message expired or was used
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/wallet/session:
+    get:
+      tags:
+      - Merchant sign-in
+      summary: Who is signed in
+      security:
+      - walletSession: []
+      responses:
+        '200':
+          description: The merchant
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - user
+                properties:
+                  user:
+                    $ref: '#/components/schemas/Merchant'
+        '401':
+          description: Not a valid wallet session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /auth/wallet/signout:
+    post:
+      tags:
+      - Merchant sign-in
+      summary: Sign out
+      security:
+      - walletSession: []
+      responses:
+        '204':
+          description: Signed out
+        '401':
+          description: Not a valid wallet session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/notifications:
+    get:
+      tags:
+      - Notifications
+      summary: List dashboard messages
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        description: How many to return
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: offset
+        in: query
+        required: false
+        description: How many to skip
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: unread_only
+        in: query
+        required: false
+        description: '`true` for unread only'
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: Messages, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - notifications
+                - total
+                properties:
+                  notifications:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+                  total:
+                    type: integer
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/notifications/unread-count:
+    get:
+      tags:
+      - Notifications
+      summary: Count unread messages
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: The count
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - unread_count
+                properties:
+                  unread_count:
+                    type: integer
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/notifications/mark-read:
+    post:
+      tags:
+      - Notifications
+      summary: Mark as read
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notification_id:
+                  type: string
+                  format: uuid
+                mark_all_read:
+                  type: boolean
+      responses:
+        '200':
+          description: Messages changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - updated
+                properties:
+                  updated:
+                    type: integer
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/notifications/{notification_id}:
+    delete:
+      tags:
+      - Notifications
+      summary: Delete a message
+      description: Also returns `success` for an unknown ID. Needs the `developer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: notification_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                properties:
+                  success:
+                    type: boolean
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/notifications/preferences:
+    get:
+      tags:
+      - Notifications
+      summary: Read which events make a message
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Preferences
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - merchant_id
+                - event_types
+                properties:
+                  merchant_id:
+                    type: string
+                    format: uuid
+                  event_types:
+                    type: array
+                    items:
+                      type: string
+                  updated_at:
+                    type: string
+                    format: date-time
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+      - Notifications
+      summary: Choose which events make a message
+      description: Replaces the whole list. Needs the `admin` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - event_types
+              properties:
+                event_types:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Preferences saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - merchant_id
+                - event_types
+                properties:
+                  merchant_id:
+                    type: string
+                    format: uuid
+                  event_types:
+                    type: array
+                    items:
+                      type: string
+                  updated_at:
+                    type: string
+                    format: date-time
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /notification-templates:
+    get:
+      tags:
+      - Notifications
+      summary: List email templates
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: All four templates, saved or default
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - templates
+                - variables
+                properties:
+                  templates:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NotificationTemplate'
+                  variables:
+                    type: array
+                    items:
+                      type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /notification-templates/{type}:
+    put:
+      tags:
+      - Notifications
+      summary: Save an email template
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - payment_receipt
+          - subscription_activated
+          - payment_failed
+          - subscription_cancelled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - subject
+              - markdown
+              properties:
+                subject:
+                  type: string
+                  maxLength: 200
+                markdown:
+                  type: string
+                  maxLength: 20000
+      responses:
+        '200':
+          description: Template saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - template
+                properties:
+                  template:
+                    $ref: '#/components/schemas/NotificationTemplate'
+        '400':
+          description: Invalid template, or unknown variable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /notification-templates/{type}/test:
+    post:
+      tags:
+      - Notifications
+      summary: Send a test email
+      description: Sends to the merchant's own notification address. Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - payment_receipt
+          - subscription_activated
+          - payment_failed
+          - subscription_cancelled
+      responses:
+        '202':
+          description: Accepted by the mail provider
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - provider_message_id
+                - recipient
+                properties:
+                  message:
+                    type: string
+                  provider_message_id:
+                    type: string
+                  recipient:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown template
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The merchant has no notification email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: Email is not set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /multisig/proposals:
+    get:
+      tags:
+      - Multi-signature
+      summary: List proposals
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Proposals, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - proposals
+                properties:
+                  proposals:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MultisigProposal'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+      - Multi-signature
+      summary: Create a proposal
+      description: Reads the signers and threshold from the merchant's Stellar account. Needs the `admin`
+        role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - title
+              - unsigned_envelope_xdr
+              properties:
+                title:
+                  type: string
+                  maxLength: 255
+                unsigned_envelope_xdr:
+                  type: string
+                  description: Base64 XDR
+      responses:
+        '201':
+          description: Proposal created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - proposal
+                properties:
+                  proposal:
+                    $ref: '#/components/schemas/MultisigProposal'
+        '400':
+          description: Invalid or signed transaction, or the account has no usable threshold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed, or the transaction is not from the merchant wallet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /multisig/{id}/signatures:
+    post:
+      tags:
+      - Multi-signature
+      summary: Add a signature
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - signed_envelope_xdr
+              properties:
+                signed_envelope_xdr:
+                  type: string
+                  description: Base64 XDR
+      responses:
+        '200':
+          description: Weight so far
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - collected_weight
+                - threshold
+                - status
+                - signed_envelope_xdr
+                properties:
+                  collected_weight:
+                    type: integer
+                  threshold:
+                    type: integer
+                  status:
+                    type: string
+                    enum:
+                    - collecting
+                    - ready
+                  signed_envelope_xdr:
+                    type: string
+                    description: Base64 XDR
+        '400':
+          description: No valid signature from a listed signer, or another transaction
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Proposal not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The signers changed and signatures were reset, or the proposal was already sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /multisig/{id}/broadcast:
+    post:
+      tags:
+      - Multi-signature
+      summary: Send the transaction
+      description: Safe to repeat. Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - tx_hash
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - broadcast
+                  tx_hash:
+                    type: string
+                  result:
+                    type: object
+        '202':
+          description: Sent, not confirmed yet
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - tx_hash
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - pending
+                  tx_hash:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Proposal not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Not enough weight, the signers changed, or the proposal failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          description: The network refused it, or it failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Soroban RPC is not set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /signing-sessions:
+    post:
+      tags:
+      - Multi-signature
+      summary: Open a signing session
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - xdr
+              properties:
+                xdr:
+                  type: string
+                  description: Base64 XDR
+                required_signers:
+                  type: integer
+                  minimum: 1
+                  default: 1
+                expires_in_seconds:
+                  type: integer
+                  default: 900
+                  maximum: 3600
+      responses:
+        '201':
+          description: Session open
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - session
+                properties:
+                  session:
+                    $ref: '#/components/schemas/SigningSession'
+        '400':
+          description: '`xdr` is missing, or `required_signers` is not a positive integer'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /signing-sessions/{id}/signatures:
+    post:
+      tags:
+      - Multi-signature
+      summary: Add a signature to a session
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - signer
+              - signed_xdr
+              properties:
+                signer:
+                  type: string
+                signed_xdr:
+                  type: string
+                  description: Base64 XDR
+      responses:
+        '200':
+          description: The session
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - session
+                properties:
+                  session:
+                    $ref: '#/components/schemas/SigningSession'
+        '400':
+          description: A field is missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The session expired or is complete
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /payroll/batches:
+    get:
+      tags:
+      - Payroll
+      summary: List payroll batches
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Batches, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - batches
+                properties:
+                  batches:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PayrollBatch'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+      - Payroll
+      summary: Record a payroll batch
+      description: Checks the `batch_disburse` transaction on-chain, then saves it. Needs the `admin` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - contract_id
+              - token_id
+              - recipients
+              - total_amount
+              - tx_hash
+              properties:
+                contract_id:
+                  type: string
+                token_id:
+                  type: string
+                recipients:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                    - wallet_address
+                    - amount
+                    properties:
+                      wallet_address:
+                        type: string
+                      amount:
+                        type: string
+                        pattern: ^(?:0|[1-9]\d*)(?:\.\d{1,7})?$
+                total_amount:
+                  type: string
+                  description: Decimal, at most 7 places. Must equal the sum
+                  pattern: ^(?:0|[1-9]\d*)(?:\.\d{1,7})?$
+                tx_hash:
+                  type: string
+                  pattern: ^[a-fA-F0-9]{64}$
+      responses:
+        '201':
+          description: Batch saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - batch
+                properties:
+                  batch:
+                    $ref: '#/components/schemas/PayrollBatch'
+        '400':
+          description: A field is invalid, or the total does not match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The transaction is not this payroll, or did not succeed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: Soroban RPC is not set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /payroll/disbursements/settled:
+    get:
+      tags:
+      - Payroll
+      summary: List payments of a year
+      description: Checks each batch on-chain again. Needs the `owner` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: year
+        in: query
+        required: true
+        description: Required. For example `2026`
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: One row per payment
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - disbursements
+                properties:
+                  disbursements:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        contractorWallet:
+                          type: string
+                        amountUsdc:
+                          type: number
+                        settledAt:
+                          type: string
+                          format: date-time
+                        txHash:
+                          type: string
+        '400':
+          description: '`year` is missing or invalid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: USDC or Soroban RPC is not set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /payroll/contacts:
+    get:
+      tags:
+      - Payroll
+      summary: List contacts
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Contacts, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - contacts
+                properties:
+                  contacts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PayrollContact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+      - Payroll
+      summary: Save a contact
+      description: Replaces the contact with the same wallet. Needs the `admin` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - wallet_address
+              - amount
+              properties:
+                name:
+                  type: string
+                wallet_address:
+                  type: string
+                amount:
+                  type: number
+                  exclusiveMinimum: 0
+                role:
+                  type: string
+      responses:
+        '201':
+          description: Contact saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - contact
+                properties:
+                  contact:
+                    $ref: '#/components/schemas/PayrollContact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /payroll/contacts/{id}:
+    delete:
+      tags:
+      - Payroll
+      summary: Delete a contact
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Contact deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - deleted
+                - id
+                properties:
+                  deleted:
+                    type: boolean
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          description: Invalid contact id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Contact not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/churn-survey/challenge:
+    post:
+      tags:
+      - Cancellation surveys
+      summary: Ask for a wallet challenge
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - merchant_id
+              - subscriber_wallet
+              properties:
+                merchant_id:
+                  type: string
+                  format: uuid
+                subscriber_wallet:
+                  type: string
+                plan_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      responses:
+        '200':
+          description: Challenge to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - challenge_id
+                - transaction
+                - network_passphrase
+                - expires_at
+                properties:
+                  challenge_id:
+                    type: string
+                    format: uuid
+                  transaction:
+                    type: string
+                    description: Unsigned transaction to sign. It can never be submitted
+                  network_passphrase:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The wallet has no subscription with this merchant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/churn-survey/submit:
+    post:
+      tags:
+      - Cancellation surveys
+      summary: Send an answer
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - merchant_id
+              - subscriber_wallet
+              - reason
+              - wallet_proof
+              properties:
+                merchant_id:
+                  type: string
+                  format: uuid
+                subscriber_wallet:
+                  type: string
+                plan_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                reason:
+                  type: string
+                  maxLength: 255
+                comment:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 5000
+                retention_accepted:
+                  type: boolean
+                wallet_proof:
+                  type: object
+                  required:
+                  - challenge_id
+                  - signed_transaction
+                  properties:
+                    challenge_id:
+                      type: string
+                      format: uuid
+                    signed_transaction:
+                      type: string
+                      description: Base64 XDR
+      responses:
+        '201':
+          description: Answer saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - response
+                properties:
+                  response:
+                    $ref: '#/components/schemas/SurveyResponse'
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The wallet proof is missing, wrong or used
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The wallet has no subscription with this merchant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /churn-surveys:
+    post:
+      tags:
+      - Cancellation surveys
+      summary: Send an answer (short path)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - merchant_id
+              - subscriber_wallet
+              - reason
+              - wallet_proof
+              properties:
+                merchant_id:
+                  type: string
+                  format: uuid
+                subscriber_wallet:
+                  type: string
+                plan_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                reason:
+                  type: string
+                  maxLength: 255
+                comment:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 5000
+                retention_accepted:
+                  type: boolean
+                wallet_proof:
+                  type: object
+                  required:
+                  - challenge_id
+                  - signed_transaction
+                  properties:
+                    challenge_id:
+                      type: string
+                      format: uuid
+                    signed_transaction:
+                      type: string
+                      description: Base64 XDR
+      responses:
+        '201':
+          description: Answer saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - response
+                properties:
+                  response:
+                    $ref: '#/components/schemas/SurveyResponse'
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The wallet proof is missing, wrong or used
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The wallet has no subscription with this merchant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags:
+      - Cancellation surveys
+      summary: List answers
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Up to 10,000 answers, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - responses
+                properties:
+                  responses:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SurveyResponse'
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/churn-survey/aggregates:
+    get:
+      tags:
+      - Cancellation surveys
+      summary: Count answers by reason
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: start_date
+        in: query
+        required: false
+        description: ISO 8601 date
+        schema:
+          type: string
+      - name: end_date
+        in: query
+        required: false
+        description: ISO 8601 date
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Totals
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - total_responses
+                - reason_counts
+                - retention_acceptance_rate
+                - retention_accepted_count
+                properties:
+                  total_responses:
+                    type: integer
+                  reason_counts:
+                    type: object
+                    additionalProperties:
+                      type: integer
+                  retention_acceptance_rate:
+                    type: number
+                    description: From 0 to 1
+                  retention_accepted_count:
+                    type: integer
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/churn-survey/responses-by-reason:
+    get:
+      tags:
+      - Cancellation surveys
+      summary: List answers with one reason
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: reason
+        in: query
+        required: true
+        description: Required. The exact text of the reason
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Answers, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - responses
+                properties:
+                  responses:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SurveyResponse'
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/churn-survey/export:
+    get:
+      tags:
+      - Cancellation surveys
+      summary: Download answers as CSV
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: start_date
+        in: query
+        required: false
+        description: ISO 8601 date
+        schema:
+          type: string
+      - name: end_date
+        in: query
+        required: false
+        description: ISO 8601 date
+        schema:
+          type: string
+      responses:
+        '200':
+          description: CSV file. Empty when there are no answers
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          description: Invalid request, or a database error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subscriptions/{id}/apply-retention-coupon:
+    post:
+      tags:
+      - Cancellation surveys
+      summary: Accept a stay offer
+      description: For the cancellation page. Applies the discount from the merchant profile.
+      security: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - customer_wallet_address
+              properties:
+                customer_wallet_address:
+                  type: string
+                churn_reason:
+                  type: string
+                  description: Accepted but not saved
+                churn_comment:
+                  type:
+                  - string
+                  - 'null'
+                  description: Accepted but not saved
+      responses:
+        '200':
+          description: Discount applied, waiting for the customer to update the vault
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - applied
+                - coupon_id
+                - discount_percent
+                - cycles
+                - discounted_amount
+                - currency
+                - expires_at
+                - requires_vault_reauthorization
+                properties:
+                  applied:
+                    type: boolean
+                  coupon_id:
+                    type: string
+                    format: uuid
+                  discount_percent:
+                    type: integer
+                  cycles:
+                    type: integer
+                  discounted_amount:
+                    type: number
+                  currency:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+                  requires_vault_reauthorization:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: The wallet does not match the subscription
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription not found, or the merchant has no offer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Already cancelled, or a promotion is already applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The discount does not work for this plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The database cannot be written right now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /credentials:
+    post:
+      tags:
+      - Credentials
+      summary: Issue a credential
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - subscription_id
+              properties:
+                subscription_id:
+                  type: string
+                  format: uuid
+                ttl_seconds:
+                  type: integer
+                  minimum: 60
+                  maximum: 2592000
+                  default: 86400
+      responses:
+        '201':
+          description: Signed credential
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - token
+                - credential
+                properties:
+                  token:
+                    type: string
+                  credential:
+                    type: object
+                    properties:
+                      iss:
+                        type: string
+                      type:
+                        type: string
+                      jti:
+                        type: string
+                        format: uuid
+                      sub:
+                        type: string
+                        description: A hash of the wallet, different for each merchant
+                      merchant_id:
+                        type: string
+                        format: uuid
+                      plan_tier:
+                        type: string
+                      valid_until:
+                        type: integer
+                        description: Unix seconds
+                      iat:
+                        type: integer
+                      exp:
+                        type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '409':
+          description: The subscription is not active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: '`CREDENTIAL_SIGNING_KEY` is not set'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /credentials/verify:
+    post:
+      tags:
+      - Credentials
+      summary: Check a credential
+      description: A credential that is not valid also returns `200`. Read `valid`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - token
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - valid
+                properties:
+                  valid:
+                    type: boolean
+                  reason:
+                    type: string
+                    enum:
+                    - malformed
+                    - unsupported_algorithm
+                    - unknown_key
+                    - invalid_signature
+                    - invalid_issuer
+                    - invalid_claims
+                    - expired
+                    - revoked
+                    - unknown_credential
+                    - subscription_inactive
+                  subscription_status:
+                    type:
+                    - string
+                    - 'null'
+                  claims:
+                    type: object
+                    properties:
+                      sub:
+                        type: string
+                      merchant_id:
+                        type: string
+                        format: uuid
+                      plan_tier:
+                        type: string
+                      valid_until:
+                        type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: '`CREDENTIAL_SIGNING_KEY` is not set'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /credentials/jwks:
+    get:
+      tags:
+      - Credentials
+      summary: Get the public key
+      security: []
+      responses:
+        '200':
+          description: JSON Web Key Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - keys
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kty:
+                          type: string
+                        crv:
+                          type: string
+                        x:
+                          type: string
+                        kid:
+                          type: string
+                        alg:
+                          type: string
+                        use:
+                          type: string
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: '`CREDENTIAL_SIGNING_KEY` is not set'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /credentials/{jti}/revoke:
+    post:
+      tags:
+      - Credentials
+      summary: Revoke a credential
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: jti
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  maxLength: 200
+      responses:
+        '200':
+          description: Revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - revoked
+                - jti
+                properties:
+                  revoked:
+                    type: boolean
+                  jti:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Credential not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /audit-logs:
+    get:
+      tags:
+      - Compliance
+      summary: Read the audit log
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: action
+        in: query
+        required: false
+        description: For example `plan.create`
+        schema:
+          type: string
+      - name: resource_type
+        in: query
+        required: false
+        description: For example `subscription`
+        schema:
+          type: string
+      - name: start_date
+        in: query
+        required: false
+        description: ISO 8601
+        schema:
+          type: string
+      - name: end_date
+        in: query
+        required: false
+        description: ISO 8601
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        description: How many to return
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: offset
+        in: query
+        required: false
+        description: How many to skip
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      responses:
+        '200':
+          description: Entries, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - audit_logs
+                - total
+                - limit
+                - offset
+                properties:
+                  audit_logs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        merchant_id:
+                          type: string
+                          format: uuid
+                        actor_address:
+                          type:
+                          - string
+                          - 'null'
+                        action:
+                          type: string
+                        resource_type:
+                          type: string
+                        resource_id:
+                          type:
+                          - string
+                          - 'null'
+                        changes_before:
+                          type:
+                          - object
+                          - 'null'
+                        changes_after:
+                          type:
+                          - object
+                          - 'null'
+                        ip_address:
+                          type:
+                          - string
+                          - 'null'
+                        created_at:
+                          type: string
+                          format: date-time
+                  total:
+                    type: integer
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /compliance/tax-export:
+    get:
+      tags:
+      - Compliance
+      summary: Export tax records
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: year
+        in: query
+        required: true
+        description: Required
+        schema:
+          type: integer
+      - name: format
+        in: query
+        required: false
+        description: File format
+        schema:
+          type: string
+          enum:
+          - json
+          - csv
+          default: json
+      responses:
+        '200':
+          description: Records of the year
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - year
+                - records
+                properties:
+                  year:
+                    type: integer
+                  records:
+                    type: array
+                    items:
+                      type: object
+            text/csv:
+              schema:
+                type: string
+        '400':
+          description: Invalid year or format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /compliance/tax-profile:
+    get:
+      tags:
+      - Compliance
+      summary: Read the merchant tax profile
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Profile. `null` when there is none
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - profile
+                properties:
+                  profile:
+                    oneOf:
+                    - $ref: '#/components/schemas/TaxProfile'
+                    - type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags:
+      - Compliance
+      summary: Save the merchant tax profile
+      description: Fields you leave out keep their value. Needs the `admin` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                businessLegalName:
+                  type: string
+                registeredEntityAddress:
+                  type: string
+                city:
+                  type: string
+                stateProvince:
+                  type: string
+                postalCode:
+                  type: string
+                country:
+                  type: string
+                taxId:
+                  type: string
+                clearTaxId:
+                  type: boolean
+                vatNumber:
+                  type: string
+                clearVatNumber:
+                  type: boolean
+      responses:
+        '200':
+          description: Profile saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - profile
+                properties:
+                  profile:
+                    $ref: '#/components/schemas/TaxProfile'
+        '400':
+          description: A required field is missing, or a masked tax ID was sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /compliance/contractors:
+    get:
+      tags:
+      - Compliance
+      summary: List contractor tax records
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Records, last changed first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - contractors
+                properties:
+                  contractors:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContractorTaxRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags:
+      - Compliance
+      summary: Save a contractor tax record
+      description: One record per wallet. Fields you leave out keep their value. Needs the `admin` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - walletAddress
+              properties:
+                walletAddress:
+                  type: string
+                legalName:
+                  type: string
+                  description: Required for a new record
+                country:
+                  type: string
+                  description: Required for a new record
+                taxId:
+                  type: string
+                clearTaxId:
+                  type: boolean
+                taxForm:
+                  type: string
+                  enum:
+                  - W-9
+                  - W-8BEN
+                  - pending
+                withholdingExempt:
+                  type: boolean
+                submittedAt:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Record saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - contractor
+                properties:
+                  contractor:
+                    $ref: '#/components/schemas/ContractorTaxRecord'
+        '400':
+          description: A required field is missing, or a masked tax ID was sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /privacy/erasure-request:
+    post:
+      tags:
+      - Compliance
+      summary: Erase a customer
+      description: Cannot be undone. Needs the `owner` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - customer_wallet_address
+              properties:
+                customer_wallet_address:
+                  type: string
+                reason:
+                  type: string
+                  maxLength: 255
+      responses:
+        '200':
+          description: Already erased. Returns the first certificate
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - certificate
+                - signature
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  certificate:
+                    type: object
+                    properties:
+                      certificate_id:
+                        type: string
+                        format: uuid
+                      merchant_id:
+                        type: string
+                        format: uuid
+                      subject_hash:
+                        type: string
+                      pseudonym:
+                        type: string
+                      erasure_method:
+                        type: string
+                      dek_destroyed:
+                        type: boolean
+                      reason:
+                        type: string
+                      shredded_at:
+                        type: string
+                        format: date-time
+                      records_anonymized:
+                        type: object
+                        properties:
+                          subscriptions:
+                            type: integer
+                          auditLogs:
+                            type: integer
+                          paymentTransactions:
+                            type: integer
+                      kek_key_id:
+                        type: string
+                      signing_key_id:
+                        type: string
+                  signature:
+                    type: string
+        '201':
+          description: Customer erased
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - certificate
+                - signature
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  certificate:
+                    type: object
+                    properties:
+                      certificate_id:
+                        type: string
+                        format: uuid
+                      merchant_id:
+                        type: string
+                        format: uuid
+                      subject_hash:
+                        type: string
+                      pseudonym:
+                        type: string
+                      erasure_method:
+                        type: string
+                      dek_destroyed:
+                        type: boolean
+                      reason:
+                        type: string
+                      shredded_at:
+                        type: string
+                        format: date-time
+                      records_anonymized:
+                        type: object
+                        properties:
+                          subscriptions:
+                            type: integer
+                          auditLogs:
+                            type: integer
+                          paymentTransactions:
+                            type: integer
+                      kek_key_id:
+                        type: string
+                      signing_key_id:
+                        type: string
+                  signature:
+                    type: string
+        '400':
+          description: Invalid wallet address
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /proofs/mrr-attestation:
+    post:
+      tags:
+      - Compliance
+      summary: Make a revenue statement
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                min_mrr:
+                  type: number
+                  description: Raw token units
+                max_mrr:
+                  type: number
+                  description: Raw token units
+                merchant_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Signed statement
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - message
+                - attestation
+                - signature
+                - public_verifier_endpoint
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  attestation:
+                    $ref: '#/components/schemas/Attestation'
+                  signature:
+                    type: string
+                  public_verifier_endpoint:
+                    type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /proofs/verify:
+    post:
+      tags:
+      - Compliance
+      summary: Check a revenue statement
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - attestation
+              - signature
+              properties:
+                attestation:
+                  $ref: '#/components/schemas/Attestation'
+                signature:
+                  type: string
+                merkle_root:
+                  type: string
+      responses:
+        '200':
+          description: The statement was signed by this server
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - valid
+                properties:
+                  valid:
+                    type: boolean
+                  error:
+                    type: string
+                  message:
+                    type: string
+                  merchant_id:
+                    type: string
+                    format: uuid
+                  merkle_root:
+                    type: string
+                  subscriber_count:
+                    type: integer
+                  mrr_bounds:
+                    type: object
+                  verified_at:
+                    type: string
+                    format: date-time
+        '400':
+          description: Not valid
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - valid
+                properties:
+                  valid:
+                    type: boolean
+                  error:
+                    type: string
+                  message:
+                    type: string
+                  merchant_id:
+                    type: string
+                    format: uuid
+                  merkle_root:
+                    type: string
+                  subscriber_count:
+                    type: integer
+                  mrr_bounds:
+                    type: object
+                  verified_at:
+                    type: string
+                    format: date-time
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /webhooks/stripe:
+    post:
+      tags:
+      - Integrations
+      summary: Receive Stripe events
+      description: Called by Stripe.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: A Stripe event
+      responses:
+        '200':
+          description: Received
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - received
+                - status
+                properties:
+                  received:
+                    type: boolean
+                  status:
+                    type: string
+                    enum:
+                    - processed
+                    - ignored
+                    - duplicate
+                  outcome:
+                    type: string
+                    enum:
+                    - subscription_synced
+                    - subscription_canceled
+                    - payment_recorded
+                    - stale
+                    - unmapped_merchant
+                  reason:
+                    type: string
+                  merchant_id:
+                    type:
+                    - string
+                    - 'null'
+                    format: uuid
+        '400':
+          description: The signature is missing, wrong or older than 5 minutes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: '`STRIPE_WEBHOOK_SECRET` is not set'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/integrations/shopify:
+    post:
+      tags:
+      - Integrations
+      summary: Receive Shopify events
+      description: Called by Shopify.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: A Shopify order
+      responses:
+        '200':
+          description: Received
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - received
+                - status
+                properties:
+                  received:
+                    type: boolean
+                  status:
+                    type: string
+                    enum:
+                    - reconciled
+                    - ignored
+                    - duplicate
+                  reason:
+                    type: string
+                  event_id:
+                    type: string
+        '400':
+          description: The signature is missing or wrong
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: There is no Shopify secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /billing/unified-summary:
+    get:
+      tags:
+      - Integrations
+      summary: Card and USDC revenue together
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Monthly revenue
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - merchant_id
+                - crypto
+                - fiat
+                - total
+                properties:
+                  merchant_id:
+                    type: string
+                    format: uuid
+                  crypto:
+                    type: object
+                    properties:
+                      active_subscribers:
+                        type: integer
+                      mrr_usdc_units:
+                        type: string
+                        description: Raw token units
+                        example: '290000000'
+                      mrr_usd:
+                        type: string
+                  fiat:
+                    type: object
+                    properties:
+                      active_subscribers:
+                        type: integer
+                      mrr_minor_by_currency:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: In cents
+                      mrr_usd:
+                        type: string
+                  total:
+                    type: object
+                    properties:
+                      active_subscribers:
+                        type: integer
+                      mrr_usd:
+                        type: string
+                      unconverted_currencies:
+                        type: array
+                        items:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /merchant/profile:
+    get:
+      tags:
+      - Merchant profile
+      summary: Read the profile
+      description: Needs the `viewer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: The profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - merchant
+                properties:
+                  merchant:
+                    $ref: '#/components/schemas/MerchantProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    patch:
+      tags:
+      - Merchant profile
+      summary: Change the profile
+      description: Send only what changes. `null` or an empty text clears a brand field. Needs the `admin`
+        role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                contract_id:
+                  type: string
+                tagline:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 160
+                support_email:
+                  type:
+                  - string
+                  - 'null'
+                website_url:
+                  type:
+                  - string
+                  - 'null'
+                logo_url:
+                  type:
+                  - string
+                  - 'null'
+                banner_url:
+                  type:
+                  - string
+                  - 'null'
+                accent_color:
+                  type:
+                  - string
+                  - 'null'
+                  pattern: ^#[0-9a-fA-F]{6}$
+                retention_offer_percent:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+                  maximum: 99
+                retention_offer_cycles:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+                  maximum: 12
+      responses:
+        '200':
+          description: The new profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - merchant
+                properties:
+                  merchant:
+                    $ref: '#/components/schemas/MerchantProfile'
+        '400':
+          description: A brand field is invalid
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                - fields
+                properties:
+                  error:
+                    type: string
+                  fields:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: The problem with each field
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The database cannot be written right now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /health:
+    get:
+      tags:
+      - Health
+      summary: Is Soroban RPC up to date
+      security: []
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                  rpc_lag_ledgers:
+                    type:
+                    - integer
+                    - 'null'
+                  checked_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                  error:
+                    type:
+                    - string
+                    - 'null'
+                  thresholds:
+                    type: object
+        '503':
+          description: RPC is too far behind
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                  rpc_lag_ledgers:
+                    type:
+                    - integer
+                    - 'null'
+                  checked_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                  error:
+                    type:
+                    - string
+                    - 'null'
+                  thresholds:
+                    type: object
+  /health/storage:
+    get:
+      tags:
+      - Health
+      summary: Check the database and its backup
+      security:
+      - metricsToken: []
+      - metricsTokenHeader: []
+      responses:
+        '200':
+          description: Healthy or degraded
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - timestamp
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - healthy
+                    - degraded
+                    - critical
+                    - error
+                  timestamp:
+                    type: string
+                    format: date-time
+                  database:
+                    type: object
+                    properties:
+                      connection_count:
+                        type: integer
+                      idle_connections:
+                        type: integer
+                      waiting_connections:
+                        type: integer
+                      max_connections:
+                        type: integer
+                      exhausted:
+                        type: boolean
+                  replication:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                      lag_seconds:
+                        type: number
+                      threshold_seconds:
+                        type: number
+                      critical:
+                        type: boolean
+                      error:
+                        type:
+                        - string
+                        - 'null'
+                  backup:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                        - healthy
+                        - missing
+                        - empty
+                        - stale
+                        - error
+                      exists:
+                        type: boolean
+                      size_bytes:
+                        type: integer
+                      last_snapshot:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      error:
+                        type:
+                        - string
+                        - 'null'
+                  error:
+                    type: string
+        '401':
+          description: The token is missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The token is wrong, or `METRICS_TOKEN` is not set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: Critical
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - timestamp
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - healthy
+                    - degraded
+                    - critical
+                    - error
+                  timestamp:
+                    type: string
+                    format: date-time
+                  database:
+                    type: object
+                    properties:
+                      connection_count:
+                        type: integer
+                      idle_connections:
+                        type: integer
+                      waiting_connections:
+                        type: integer
+                      max_connections:
+                        type: integer
+                      exhausted:
+                        type: boolean
+                  replication:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                      lag_seconds:
+                        type: number
+                      threshold_seconds:
+                        type: number
+                      critical:
+                        type: boolean
+                      error:
+                        type:
+                        - string
+                        - 'null'
+                  backup:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                        - healthy
+                        - missing
+                        - empty
+                        - stale
+                        - error
+                      exists:
+                        type: boolean
+                      size_bytes:
+                        type: integer
+                      last_snapshot:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      error:
+                        type:
+                        - string
+                        - 'null'
+                  error:
+                    type: string
+  /api/health/storage:
+    get:
+      tags:
+      - Health
+      summary: Check the database and its backup
+      description: Same as `GET /health/storage`.
+      security:
+      - metricsToken: []
+      - metricsTokenHeader: []
+      responses:
+        '200':
+          description: Healthy or degraded
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - timestamp
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - healthy
+                    - degraded
+                    - critical
+                    - error
+                  timestamp:
+                    type: string
+                    format: date-time
+                  database:
+                    type: object
+                    properties:
+                      connection_count:
+                        type: integer
+                      idle_connections:
+                        type: integer
+                      waiting_connections:
+                        type: integer
+                      max_connections:
+                        type: integer
+                      exhausted:
+                        type: boolean
+                  replication:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                      lag_seconds:
+                        type: number
+                      threshold_seconds:
+                        type: number
+                      critical:
+                        type: boolean
+                      error:
+                        type:
+                        - string
+                        - 'null'
+                  backup:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                        - healthy
+                        - missing
+                        - empty
+                        - stale
+                        - error
+                      exists:
+                        type: boolean
+                      size_bytes:
+                        type: integer
+                      last_snapshot:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      error:
+                        type:
+                        - string
+                        - 'null'
+                  error:
+                    type: string
+        '401':
+          description: The token is missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The token is wrong, or `METRICS_TOKEN` is not set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: Critical
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - timestamp
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - healthy
+                    - degraded
+                    - critical
+                    - error
+                  timestamp:
+                    type: string
+                    format: date-time
+                  database:
+                    type: object
+                    properties:
+                      connection_count:
+                        type: integer
+                      idle_connections:
+                        type: integer
+                      waiting_connections:
+                        type: integer
+                      max_connections:
+                        type: integer
+                      exhausted:
+                        type: boolean
+                  replication:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                      lag_seconds:
+                        type: number
+                      threshold_seconds:
+                        type: number
+                      critical:
+                        type: boolean
+                      error:
+                        type:
+                        - string
+                        - 'null'
+                  backup:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                        - healthy
+                        - missing
+                        - empty
+                        - stale
+                        - error
+                      exists:
+                        type: boolean
+                      size_bytes:
+                        type: integer
+                      last_snapshot:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      error:
+                        type:
+                        - string
+                        - 'null'
+                  error:
+                    type: string
+  /snapshots:
+    get:
+      tags:
+      - Operations
+      summary: List contract snapshots
+      security:
+      - snapshotOperator: []
+      responses:
+        '200':
+          description: The last 50, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - snapshots
+                properties:
+                  snapshots:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        snapshot_id:
+                          type: string
+                        contract_id:
+                          type: string
+                        ledger_sequence:
+                          type: integer
+                        schema_version:
+                          type: string
+                        checksum_sha256:
+                          type: string
+                        vault_count:
+                          type: integer
+                        plan_count:
+                          type: integer
+                        config_count:
+                          type: integer
+                        storage_location:
+                          type: string
+                        encrypted:
+                          type: boolean
+                        captured_at:
+                          type: string
+                          format: date-time
+                        restored_at:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+        '401':
+          description: The operator token is missing or wrong
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: '`SNAPSHOT_OPERATOR_TOKEN` is not set, or is shorter than 32 characters'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /snapshots/export:
+    post:
+      tags:
+      - Operations
+      summary: Take a contract snapshot
+      security:
+      - snapshotOperator: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                contract_id:
+                  type: string
+                vault_keys:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                    - user
+                    - merchant
+                    properties:
+                      user:
+                        type: string
+                      merchant:
+                        type: string
+                plan_ids:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: Snapshot taken
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - snapshot
+                - upload
+                properties:
+                  snapshot:
+                    type: object
+                  upload:
+                    type: object
+                    properties:
+                      snapshot_id:
+                        type: string
+                      checksum_sha256:
+                        type: string
+                      encrypted:
+                        type: boolean
+                      storage_location:
+                        type: string
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The operator token is missing or wrong
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: '`SNAPSHOT_OPERATOR_TOKEN` is not set, or is shorter than 32 characters'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /snapshots/restore:
+    post:
+      tags:
+      - Operations
+      summary: Restore the database from a snapshot
+      security:
+      - snapshotOperator: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - snapshot
+              properties:
+                snapshot:
+                  type: object
+                encryption_key:
+                  type: string
+      responses:
+        '200':
+          description: Restored
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - restored
+                - summary
+                properties:
+                  restored:
+                    type: boolean
+                  summary:
+                    type: object
+                    properties:
+                      snapshot_id:
+                        type: string
+                      contract_id:
+                        type: string
+                      ledger_sequence:
+                        type: integer
+                      checksum_sha256:
+                        type: string
+                      merchants_restored:
+                        type: integer
+                      plans_restored:
+                        type: integer
+                      subscriptions_restored:
+                        type: integer
+                      restored_at:
+                        type: string
+                        format: date-time
+        '400':
+          description: '`snapshot` is missing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: The operator token is missing or wrong
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The snapshot was changed or is damaged
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                - code
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+                  expected_checksum:
+                    type: string
+                  actual_checksum:
+                    type: string
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: '`SNAPSHOT_OPERATOR_TOKEN` is not set, or is shorter than 32 characters'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/failures:
+    get:
+      tags:
+      - Operations
+      summary: List failed webhook deliveries
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Failed deliveries, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - failures
+                properties:
+                  failures:
+                    type: array
+                    items:
+                      type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /admin/failures/{id}/retry:
+    post:
+      tags:
+      - Operations
+      summary: Send a failed delivery again
+      description: Needs the `developer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - delivery
+                properties:
+                  message:
+                    type: string
+                  delivery:
+                    type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Failure not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
 components:
   securitySchemes:
     customerSession:
@@ -7060,6 +12596,14 @@ components:
       type: http
       scheme: bearer
       description: Merchant wallet session from POST /analytics/session (15 minutes). Not an API key.
+    walletSession:
+      type: http
+      scheme: bearer
+      description: Merchant wallet session from POST /auth/wallet/verify (12 hours).
+    snapshotOperator:
+      type: http
+      scheme: bearer
+      description: The server's `SNAPSHOT_OPERATOR_TOKEN`. An API key does not work.
     metricsToken:
       type: http
       scheme: bearer
@@ -7118,6 +12662,626 @@ components:
         type: string
         enum: ['true']
   schemas:
+    PlanMigration:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        legacyPlanId:
+          type: string
+          format: uuid
+        targetPlanId:
+          type: string
+          format: uuid
+        legacyPlanName:
+          type: string
+        targetPlanName:
+          type: string
+        legacyAmount:
+          type: number
+          description: In USDC, not raw units
+        targetAmount:
+          type: number
+        effectiveTargetAmount:
+          type: number
+          description: Target price after the discount, in USDC
+        discountPercent:
+          type: integer
+        sunsetDate:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - active
+          - completed
+          - sunset_enforced
+        createdAt:
+          type: string
+          format: date-time
+        subscribers:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              subscriberId:
+                type: string
+                format: uuid
+                description: Subscription ID
+              walletAddress:
+                type: string
+              legacyPlanId:
+                type: string
+                format: uuid
+              targetPlanId:
+                type: string
+                format: uuid
+              legacyAmount:
+                type: number
+              targetAmount:
+                type: number
+              effectiveAmount:
+                type: number
+              discountPercent:
+                type: integer
+              migrationToken:
+                type: string
+              migrationUrl:
+                type: string
+              state:
+                type: string
+                enum:
+                - pending
+                - migrated
+                - sunset_expired
+              migratedAt:
+                type: string
+                format: date-time
+              txHash:
+                type: string
+    GiftPass:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        batch_id:
+          type: string
+          format: uuid
+        plan_id:
+          type: string
+          format: uuid
+        plan_name:
+          type: string
+        months:
+          type: integer
+        amount:
+          type: number
+        state:
+          type: string
+          enum:
+          - unclaimed
+          - claimed
+          - revoked
+          - expired
+        claimed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        claimed_by:
+          type:
+          - string
+          - 'null'
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    GiftBatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        plan_id:
+          type: string
+          format: uuid
+        plan_name:
+          type: string
+        quantity:
+          type: integer
+        months:
+          type: integer
+        unit_price:
+          type: number
+        total_amount:
+          type: number
+        amount_units:
+          type: string
+          description: Raw token units
+          example: '290000000'
+        token_contract_id:
+          type: string
+        destination_wallet:
+          type: string
+        payment_memo:
+          type: string
+        created_by_wallet:
+          type: string
+        payment_status:
+          type: string
+    Domain:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        domain:
+          type: string
+        verification_status:
+          type: string
+          enum:
+          - pending_dns
+          - verified
+          - active
+          - error
+        certificate_status:
+          type: string
+          enum:
+          - pending
+          - active
+          - error
+        verification_token:
+          type: string
+        cname_target:
+          type: string
+        vanity_slugs:
+          type: array
+          items:
+            $ref: '#/components/schemas/DomainSlug'
+        dns_verified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_checked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        last_error:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+    DomainSlug:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        planId:
+          type: string
+          format: uuid
+        planName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    HandoverSession:
+      type: object
+      properties:
+        id:
+          type: string
+        planId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - pending
+          - confirmed
+          - expired
+        expiresAt:
+          type: integer
+          description: Unix time in milliseconds
+        confirmation:
+          type:
+          - object
+          - 'null'
+          properties:
+            txHash:
+              type: string
+            subscriptionId:
+              type: string
+              format: uuid
+            customerWalletAddress:
+              type: string
+    Merchant:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        wallet_address:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+        title:
+          type: string
+        message:
+          type: string
+        metadata:
+          type: object
+        is_read:
+          type: boolean
+        read_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    NotificationTemplate:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - payment_receipt
+          - subscription_activated
+          - payment_failed
+          - subscription_cancelled
+        subject:
+          type: string
+        markdown:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+    MultisigProposal:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        unsigned_envelope_xdr:
+          type: string
+          description: Base64 XDR
+        signed_envelope_xdr:
+          type:
+          - string
+          - 'null'
+          description: Base64 XDR
+        signers:
+          type: array
+          items:
+            type: object
+            properties:
+              wallet_address:
+                type: string
+              weight:
+                type: integer
+        threshold:
+          type: integer
+        collected_weight:
+          type: integer
+        status:
+          type: string
+          enum:
+          - collecting
+          - ready
+          - pending
+          - broadcast
+          - failed
+        tx_hash:
+          type:
+          - string
+          - 'null'
+        result:
+          type:
+          - object
+          - 'null'
+        signatures:
+          type: array
+          items:
+            type: object
+            properties:
+              proposal_id:
+                type: string
+                format: uuid
+              wallet_address:
+                type: string
+              signature:
+                type: string
+              hint:
+                type: string
+              created_at:
+                type: string
+                format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SigningSession:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        xdr:
+          type: string
+          description: Base64 XDR
+        required_signers:
+          type: integer
+        signatures:
+          type: object
+          description: Signed XDR by signer
+          additionalProperties:
+            type: string
+        status:
+          type: string
+          enum:
+          - pending
+          - ready
+        expires_at:
+          type: string
+          format: date-time
+    PayrollBatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        contract_id:
+          type: string
+        token_id:
+          type: string
+        recipients:
+          type: array
+          items:
+            type: object
+            properties:
+              wallet_address:
+                type: string
+              amount:
+                type: string
+        total_amount:
+          type: string
+          description: Decimal USDC, not raw units
+        status:
+          type: string
+        tx_hash:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        confirmed_at:
+          type: string
+          format: date-time
+    PayrollContact:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          type: string
+        wallet_address:
+          type: string
+        amount:
+          type: number
+          description: Usual amount. Orbit only stores it
+        created_at:
+          type: string
+          format: date-time
+    SurveyResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        subscriber_wallet:
+          type: string
+        plan_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        reason:
+          type: string
+        comment:
+          type:
+          - string
+          - 'null'
+        retention_accepted:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    TaxProfile:
+      type: object
+      properties:
+        businessLegalName:
+          type: string
+        registeredEntityAddress:
+          type: string
+        city:
+          type: string
+        stateProvince:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+        hasTaxId:
+          type: boolean
+        taxIdLast4:
+          type: string
+        hasVatNumber:
+          type: boolean
+        vatNumberLast4:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+    ContractorTaxRecord:
+      type: object
+      properties:
+        walletAddress:
+          type: string
+        legalName:
+          type: string
+        country:
+          type: string
+        hasTaxId:
+          type: boolean
+        taxIdLast4:
+          type: string
+        taxForm:
+          type: string
+          enum:
+          - W-9
+          - W-8BEN
+          - pending
+        withholdingExempt:
+          type: boolean
+        submittedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        notes:
+          type: string
+    Attestation:
+      type: object
+      required:
+      - attestation_id
+      - merchant_id
+      - merkle_root
+      - subscriber_count
+      - timestamp
+      properties:
+        attestation_id:
+          type: string
+        merchant_id:
+          type: string
+          format: uuid
+        merkle_root:
+          type: string
+        subscriber_count:
+          type: integer
+        mrr_bounds:
+          type: object
+          properties:
+            min_mrr:
+              type: number
+            attested_mrr_exceeds_minimum:
+              type: boolean
+            mrr_tier_bracket:
+              type: string
+        timestamp:
+          type: string
+          format: date-time
+        algorithm:
+          type: string
+        signing_key_id:
+          type: string
+    MerchantProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        wallet_address:
+          type: string
+        contract_id:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        tagline:
+          type:
+          - string
+          - 'null'
+        support_email:
+          type:
+          - string
+          - 'null'
+        website_url:
+          type:
+          - string
+          - 'null'
+        logo_url:
+          type:
+          - string
+          - 'null'
+        banner_url:
+          type:
+          - string
+          - 'null'
+        accent_color:
+          type:
+          - string
+          - 'null'
+        retention_offer_percent:
+          type:
+          - integer
+          - 'null'
+        retention_offer_cycles:
+          type:
+          - integer
+          - 'null'
     PriceSchedule:
       type: object
       properties:

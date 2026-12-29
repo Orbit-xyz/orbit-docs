@@ -1,0 +1,60 @@
+---
+title: "Stripe and Shopify"
+description: "Show card subscriptions next to USDC ones, and follow Shopify orders."
+---
+
+## Stripe
+
+Orbit can count your Stripe subscriptions, so you see all revenue in one place. It never charges cards.
+
+<Endpoint method="POST" path="/webhooks/stripe" />
+
+<Steps>
+  <Step title="Add an endpoint in Stripe">
+    Point it at `https://<your-api>/webhooks/stripe` with these events: `customer.subscription.created`, `invoice.paid` and `customer.subscription.deleted`. Others are ignored.
+  </Step>
+  <Step title="Set the secret">
+    Put the signing secret in `STRIPE_WEBHOOK_SECRET`. While you change it, you can list the old and new one with a comma.
+  </Step>
+  <Step title="Say whose subscription it is">
+    Add `orbit_merchant_id` to the `metadata` of the Stripe **subscription**. Without it, or a connected Stripe account that Orbit knows, the event is ignored with `outcome: "unmapped_merchant"`.
+  </Step>
+</Steps>
+
+Plan changes in Stripe (`customer.subscription.updated`) are not read, so the monthly amount stays what it was when the subscription started.
+
+### Revenue in one place
+
+<Endpoint method="GET" path="/billing/unified-summary" />
+
+```json
+{
+  "merchant_id": "...",
+  "crypto": { "active_subscribers": 12, "mrr_usdc_units": "3480000000", "mrr_usd": "348.00" },
+  "fiat": { "active_subscribers": 5, "mrr_minor_by_currency": { "usd": "14500" }, "mrr_usd": "145.00" },
+  "total": { "active_subscribers": 17, "mrr_usd": "493.00", "unconverted_currencies": [] }
+}
+```
+
+One USDC counts as one dollar. Other currencies are listed in `unconverted_currencies` and are **not** in the total.
+
+## Shopify
+
+<Endpoint method="POST" path="/api/integrations/shopify" />
+
+A Shopify order can change the status of an Orbit subscription in the database.
+
+| Order | New status |
+|---|---|
+| Paid or fulfilled | `active` |
+| Partly paid | `past_due` |
+| Cancelled, refunded or voided | `cancelled` |
+| Anything else | Ignored |
+
+Set `SHOPIFY_WEBHOOK_SECRET`. To link an order, add these note attributes to it: `orbit_merchant_id`, unless Orbit already knows the shop, and `external_id`.
+
+<Warning>
+  Only the database changes. A `cancelled` status from Shopify does not close the customer's vault. [Cancel it](/subscriptions/manage-subscriptions#cancel) if payments must stop on-chain.
+</Warning>
+
+Checked against [`stripe-billing.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/stripe-billing.js) and [`external-reconciliation.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/external-reconciliation.js) at `3905bcc`.

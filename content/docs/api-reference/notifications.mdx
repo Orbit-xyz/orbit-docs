@@ -1,0 +1,67 @@
+---
+title: "Notifications"
+description: "Dashboard messages for merchants, and email templates."
+---
+
+This page covers messages in the merchant's dashboard and email templates. For events sent to your server, use [webhooks](/api-reference/webhooks).
+
+## Dashboard messages
+
+<Warning>
+  At the pinned version, Orbit creates only **one** kind of message: a vault whose terms do not match the plan. Failed payments, disputes and payouts do not create messages yet, and the preferences below are saved but have no effect. Use [webhooks](/api-reference/webhooks) for anything you depend on.
+</Warning>
+
+<Endpoint method="GET" path="/api/notifications" />
+
+Takes `limit` (1 to 100, default 50), `offset` and `unread_only=true`.
+
+<Endpoint method="GET" path="/api/notifications/unread-count" />
+
+<Endpoint method="POST" path="/api/notifications/mark-read" />
+
+Send `{ "notification_id": "..." }` for one, or `{ "mark_all_read": true }` for all.
+
+<Endpoint method="DELETE" path="/api/notifications/{notification_id}" />
+
+### Choose the events
+
+<Endpoint method="GET" path="/api/notifications/preferences" />
+
+<Endpoint method="POST" path="/api/notifications/preferences" />
+
+The list you send replaces the old one. The default is all six:
+
+`payment_failed`, `dunning_step`, `dispute_opened`, `subscription_cancelled`, `payout_settled`, `webhook_disabled`
+
+Names are not checked, so a typing mistake turns that message off without an error.
+
+## Email templates
+
+<Warning>
+  At the pinned version, saved templates are used only for the **test email** below. The [dunning](/subscriptions/dunning) and top-up emails that customers get have their own text.
+</Warning>
+
+<Endpoint method="GET" path="/notification-templates" />
+
+There are four: `payment_receipt`, `subscription_activated`, `payment_failed` and `subscription_cancelled`. One you have not changed comes back with its default text.
+
+<Endpoint method="PUT" path="/notification-templates/{type}" />
+
+```json
+{
+  "subject": "We received {{amount}}",
+  "markdown": "Thank you!\n\nSee it in the [portal]({{portal_link}})."
+}
+```
+
+You can use `{{customer_wallet}}`, `{{amount}}`, `{{tx_hash}}` and `{{portal_link}}`. Any other name returns `400`. Of Markdown, only bold, inline code, links and line breaks work. HTML is shown as text.
+
+<Warning>
+  A link must be written out in full, such as `[site](https://example.com)`. A variable inside the round brackets is filled in first, so it works only when its value starts with `http://` or `https://`.
+</Warning>
+
+<Endpoint method="POST" path="/notification-templates/{type}/test" />
+
+Sends the template to the merchant's own notification address, with example values. The server needs `RESEND_API_KEY` and `NOTIFICATION_FROM_EMAIL`.
+
+Checked against [`merchant-notifications.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/merchant-notifications.js) and [`notification-templates.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/notification-templates.js) at `3905bcc`.

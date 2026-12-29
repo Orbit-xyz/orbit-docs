@@ -1,1 +1,1 @@
-{ "pages": ["plans", "billing-cycles", "manage-subscriptions", "price-changes", "dunning", "free-trials-and-grace-periods", "metered-billing", "customer-portal"] }
+{ "pages": ["plans", "billing-cycles", "manage-subscriptions", "price-changes", "plan-migrations", "dunning", "free-trials-and-grace-periods", "metered-billing", "customer-portal", "gift-passes", "cancellation-surveys"] }

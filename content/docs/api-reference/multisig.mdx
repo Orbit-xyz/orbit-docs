@@ -1,0 +1,53 @@
+---
+title: "Multi-signature"
+description: "Collect signatures from several people for one Stellar transaction."
+---
+
+Use this when the merchant's Stellar account needs more than one signer. Orbit collects the signatures and sends the transaction when their weight is high enough.
+
+This is about the **account's** signers. For payroll that needs approvals inside the contract, see [multi-sig payroll](/payroll/multisig-payroll).
+
+## Proposals
+
+<Endpoint method="POST" path="/multisig/proposals" />
+
+Send `title` and an unsigned `unsigned_envelope_xdr` from the merchant wallet. Orbit reads the signers and the **high** threshold from the Stellar account.
+
+<Endpoint method="POST" path="/multisig/{id}/signatures" />
+
+Each person signs the same transaction and sends `signed_envelope_xdr`. Orbit checks every signature. When `collected_weight` reaches `threshold`, the status is `ready`.
+
+<Endpoint method="POST" path="/multisig/{id}/broadcast" />
+
+| Status | Meaning |
+|---|---|
+| `200` | Confirmed |
+| `202` | Sent, not confirmed yet. Call it again to check |
+| `409` | More weight is needed, or the proposal already failed |
+| `502` | The network refused it, or it failed on-chain |
+
+<Endpoint method="GET" path="/multisig/proposals" />
+
+<Warning>
+  If the signers or the threshold of the Stellar account change, all collected signatures are deleted and everyone must sign again. You get `409` when this happens.
+</Warning>
+
+A failed proposal cannot be sent again. Create a new one. Give the transaction a long time limit, because everyone must sign before it expires.
+
+## Signing sessions
+
+A simpler tool that only passes XDR between people.
+
+<Endpoint method="POST" path="/signing-sessions" />
+
+Send `xdr`, `required_signers` (default 1) and `expires_in_seconds` (default 900, at most 3600).
+
+<Endpoint method="POST" path="/signing-sessions/{id}/signatures" />
+
+Send `signer` and `signed_xdr`. The session is `ready` when enough signers have sent something.
+
+<Warning>
+  A session **counts** answers. It does not check the signatures and does not send the transaction. Check the XDR yourself, or use proposals.
+</Warning>
+
+Checked against [`multisig.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/multisig.js) and [`signing-sessions.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/signing-sessions.js) at `3905bcc`.

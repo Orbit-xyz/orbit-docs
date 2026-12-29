@@ -1,0 +1,34 @@
+---
+title: "Merchant profile"
+description: "Your name, logo, colors and stay offer."
+---
+
+<Endpoint method="GET" path="/merchant/profile" />
+
+<Endpoint method="PATCH" path="/merchant/profile" />
+
+```bash
+curl -X PATCH http://localhost:3001/merchant/profile \
+  -H "Authorization: Bearer $ORBIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "logo_url": "https://example.com/logo.png", "accent_color": "#4f46e5" }'
+```
+
+Send only what changes. `null` or `""` clears a field, except `name` and `contract_id`, where it is ignored.
+
+| Field | Rules |
+|---|---|
+| `name` | Your name |
+| `contract_id` | Your own Orbit contract, if you deployed one |
+| `tagline` | At most 160 characters |
+| `support_email` | An email address |
+| `website_url`, `logo_url`, `banner_url` | Full `http://` or `https://` addresses |
+| `accent_color` | Six hex digits, such as `#4f46e5` |
+| `retention_offer_percent` | 1 to 99. The discount in the [stay offer](/subscriptions/cancellation-surveys#offer-a-discount-to-stay) |
+| `retention_offer_cycles` | 1 to 12. How many payments it lasts |
+
+Mistakes in the brand and offer fields return `400`, with the problem of each field in `fields`. Nothing is saved then.
+
+You cannot change `wallet_address`. It is the merchant's identity on-chain.
+
+Checked against [`index.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/index.js) and [`brand-profile.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/brand-profile.js) at `3905bcc`.

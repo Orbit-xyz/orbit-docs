@@ -1,0 +1,77 @@
+---
+title: "Cancellation surveys"
+description: "Ask why customers leave, and offer a discount to stay."
+---
+
+## Ask for a reason
+
+The customer proves they own the wallet, so nobody can answer for someone else. No API key is needed.
+
+<Steps>
+  <Step title="Get a challenge">
+    <Endpoint method="POST" path="/api/churn-survey/challenge" />
+
+    Send `merchant_id` and `subscriber_wallet`. The wallet must have a subscription with the merchant.
+  </Step>
+  <Step title="Sign it">
+    Sign `transaction` with the wallet. It is only a proof and can never be submitted. You have 15 minutes.
+  </Step>
+  <Step title="Send the answer">
+    <Endpoint method="POST" path="/api/churn-survey/submit" />
+
+    ```json
+    {
+      "merchant_id": "...",
+      "subscriber_wallet": "G...",
+      "reason": "too_expensive",
+      "comment": "I use it once a month",
+      "wallet_proof": { "challenge_id": "...", "signed_transaction": "AAAA..." }
+    }
+    ```
+  </Step>
+</Steps>
+
+`reason` is free text, up to 255 characters. Use a fixed list in your page, or the counts below will not add up.
+
+<Endpoint method="POST" path="/churn-surveys" />
+
+Does the same as `/api/churn-survey/submit`. Both allow 10 requests per IP address every 10 minutes, together with the challenge.
+
+## Read the answers
+
+<Endpoint method="GET" path="/churn-surveys" />
+
+<Endpoint method="GET" path="/api/churn-survey/aggregates" />
+
+<Endpoint method="GET" path="/api/churn-survey/responses-by-reason" />
+
+<Endpoint method="GET" path="/api/churn-survey/export" />
+
+`aggregates` and `export` take `start_date` and `end_date`.
+
+```json
+{
+  "total_responses": 42,
+  "reason_counts": { "too_expensive": 25, "missing_feature": 17 },
+  "retention_acceptance_rate": 0.19,
+  "retention_accepted_count": 8
+}
+```
+
+## Offer a discount to stay
+
+First set `retention_offer_percent` (1 to 99) and `retention_offer_cycles` (1 to 12) in the [merchant profile](/api-reference/merchant-profile).
+
+<Endpoint method="POST" path="/subscriptions/{id}/apply-retention-coupon" />
+
+The cancellation page calls it when the customer accepts. Send `customer_wallet_address`. `404` can mean that you have no offer, so skip this step.
+
+<Warning>
+  The customer's vault still has the old price. `requires_vault_reauthorization: true` means they must sign the new terms first, and **payments stop until they do**. Take them to that step right away.
+</Warning>
+
+<Note>
+  **Preview.** This uses [`update_vault_terms`](/contracts/update-vault-terms), which is not on the testnet deployment yet.
+</Note>
+
+Checked against [`churn-survey.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/churn-survey.js) and [`index.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/index.js) at `3905bcc`.

@@ -1,0 +1,76 @@
+---
+title: "Health and snapshots"
+description: "Check a server you run, and back up contract state."
+---
+
+For people who run their own Merchant API. See also [monitoring](/operations/monitoring).
+
+## Health
+
+| Route | Answers the question | Token |
+|---|---|---|
+| `GET /health/live` | Is the process running? | None |
+| `GET /health/ready` | Can it serve requests? | None |
+| `GET /health` | Is Soroban RPC up to date? | None |
+| `GET /health/storage` | Are the database and its backup fine? | `METRICS_TOKEN` |
+
+<Endpoint method="GET" path="/health" />
+
+Compares the last ledger of your RPC server with the network. `rpc_lag_ledgers` is the difference. The status is `OK`, `DEGRADED` when it is more than 3 ledgers behind, `CRITICAL` when it is more than 10, or `UNKNOWN` when it could not be measured. Only `CRITICAL` returns `503`.
+
+<Endpoint method="GET" path="/health/storage" />
+
+<Endpoint method="GET" path="/api/health/storage" />
+
+Both do the same. Send `Authorization: Bearer $METRICS_TOKEN`.
+
+| `status` | HTTP | Reason |
+|---|---|---|
+| `healthy` | `200` | |
+| `degraded` | `200` | The daily backup file is missing, empty or older than 24 hours, or the replica could not be checked |
+| `critical` | `503` | The replica is more than 60 seconds behind, or there are no free database connections |
+
+A missing backup still returns `200`, so make your alert read `status`. Set `DAILY_SNAPSHOT_DIR` to the folder with your backup files.
+
+## Contract snapshots
+
+A snapshot saves vaults and plans from the contract, so the database can be rebuilt.
+
+These routes need `SNAPSHOT_OPERATOR_TOKEN`, at least 32 characters, as a bearer token. An API key does not work.
+
+<Endpoint method="POST" path="/snapshots/export" />
+
+```bash
+curl -X POST http://localhost:3001/snapshots/export \
+  -H "Authorization: Bearer $SNAPSHOT_OPERATOR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{ "vault_keys": [{ "user": "G...", "merchant": "G..." }] }'
+```
+
+<Endpoint method="GET" path="/snapshots" />
+
+<Endpoint method="POST" path="/snapshots/restore" />
+
+Checks the checksum first. A changed snapshot returns `422` and nothing is written.
+
+<Warning>
+  A restore writes to the database of **all** merchants and renames the ones in the snapshot to `Recovered Merchant (...)`. Try it on a copy first.
+</Warning>
+
+| Variable | Purpose |
+|---|---|
+| `SNAPSHOT_ENCRYPTION_KEY` | Encrypts stored snapshots |
+| `SNAPSHOT_COLD_STORAGE_URL`, `SNAPSHOT_COLD_STORAGE_TOKEN` | Where to upload them |
+| `SNAPSHOT_DIR` | Folder to save them in |
+
+With no place to store them, a snapshot is only in the answer and in the database.
+
+## Failed webhook deliveries
+
+<Endpoint method="GET" path="/admin/failures" />
+
+<Endpoint method="POST" path="/admin/failures/{id}/retry" />
+
+These use an API key and show only your own deliveries. The [webhooks page](/api-reference/webhooks) has more ways to replay events.
+
+Checked against [`storage-health.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/storage-health.js) and [`contract-state-snapshot.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/contract-state-snapshot.js) and [`rpc-lag-monitor.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/rpc-lag-monitor.js) and [`failure-recovery.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/failure-recovery.js) at `3905bcc`.

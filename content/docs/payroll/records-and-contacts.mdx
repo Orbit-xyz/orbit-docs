@@ -1,0 +1,53 @@
+---
+title: "Payroll records and contacts"
+description: "Save paid payrolls for your books, and keep a list of people you pay."
+---
+
+These routes keep records. They never move money. To pay people, call [`batch_disburse`](/contracts/batch-disburse) as shown in [batch payroll](/payroll/batch-payroll).
+
+## Record a paid batch
+
+<Endpoint method="POST" path="/payroll/batches" />
+
+```json
+{
+  "contract_id": "C...",
+  "token_id": "C...",
+  "recipients": [
+    { "wallet_address": "GA...", "amount": "1500" },
+    { "wallet_address": "GB...", "amount": "820.5" }
+  ],
+  "total_amount": "2320.5",
+  "tx_hash": "41e9a0b6..."
+}
+```
+
+<Warning>
+  Amounts here are **decimal** strings, such as `"820.5"`. They are not raw units.
+</Warning>
+
+Orbit reads the transaction and saves the batch only if it is a successful `batch_disburse` from your wallet with the same recipients, in the same order, and the same amounts. If not, you get `422` with the reason. A batch has 1 to 100 recipients.
+
+<Endpoint method="GET" path="/payroll/batches" />
+
+## Payments of a year
+
+<Endpoint method="GET" path="/payroll/disbursements/settled" />
+
+`GET /payroll/disbursements/settled?year=2026` returns one row per payment, for tax reports. Orbit checks every batch on-chain again, so it can be slow with many batches. The year is in UTC.
+
+## Contacts
+
+<Endpoint method="GET" path="/payroll/contacts" />
+
+<Endpoint method="POST" path="/payroll/contacts" />
+
+```json
+{ "name": "Ada", "role": "Engineer", "wallet_address": "GA...", "amount": 1500 }
+```
+
+A second contact with the same wallet replaces the first. `amount` is only a note for your payroll form.
+
+<Endpoint method="DELETE" path="/payroll/contacts/{id}" />
+
+Checked against [`payroll-batches.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/payroll-batches.js) and [`index.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/index.js) at `3905bcc`.

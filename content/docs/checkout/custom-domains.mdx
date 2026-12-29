@@ -1,0 +1,70 @@
+---
+title: "Custom domains"
+description: "Serve checkout from your own domain, such as pay.example.com/pro."
+---
+
+With a custom domain, customers pay at `pay.example.com/pro` and not at Orbit's address.
+
+<Steps>
+  <Step title="Add the domain">
+    <Endpoint method="POST" path="/domains" />
+
+    ```bash
+    curl -X POST http://localhost:3001/domains \
+      -H "Authorization: Bearer $ORBIT_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{ "domain": "pay.example.com" }'
+    ```
+
+    Keep the `verification_token` and `cname_target` from the answer.
+  </Step>
+  <Step title="Add two DNS records">
+    | Type | Name | Value |
+    |---|---|---|
+    | `TXT` | `_orbit-verify.pay.example.com` | `orbit-verify=<verification_token>` |
+    | `CNAME` | `pay.example.com` | the `cname_target` |
+  </Step>
+  <Step title="Check them">
+    <Endpoint method="POST" path="/domains/{id}/verify" />
+
+    A missing record also returns `200`, with `verified: false`. `dns.txtMatch` and `dns.cnameMatch` say which one. New DNS records can take a while to appear. A worker checks again on its own.
+  </Step>
+  <Step title="Add a path for each plan">
+    <Endpoint method="POST" path="/domains/{id}/slugs" />
+
+    ```json
+    { "slug": "pro", "plan_id": "8a1f0c52-9d8b-4f3e-9c55-2b8f7a4e6d10" }
+    ```
+
+    A path has 1 to 30 lowercase letters, digits or hyphens.
+  </Step>
+</Steps>
+
+## Status
+
+| `verification_status` | Meaning |
+|---|---|
+| `pending_dns` | A record is missing |
+| `verified` | The records are right, but there is no certificate yet |
+| `active` | Ready to use |
+| `error` | The check failed. Read `last_error` |
+
+The domain works only when it is `active`. If you run Orbit yourself, set `ORBIT_CERTIFICATE_STATUS_URL` to a service that reports your certificates. Without it a domain stays `verified`.
+
+Keep both DNS records. Orbit checks them again, and a domain that loses them stops working.
+
+## List and remove
+
+<Endpoint method="GET" path="/domains" />
+
+<Endpoint method="DELETE" path="/domains/{id}" />
+
+<Endpoint method="DELETE" path="/domains/{id}/slugs/{slugId}" />
+
+## Look up a path
+
+<Endpoint method="GET" path="/domains/resolve" />
+
+Public. The checkout site calls it with `hostname` and `slug` to find the plan.
+
+Checked against [`domains.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/domains.js) at `3905bcc`.

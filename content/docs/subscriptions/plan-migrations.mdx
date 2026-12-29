@@ -1,0 +1,74 @@
+---
+title: "Plan migrations"
+description: "Move existing subscribers from an old plan to a new one, with their approval."
+---
+
+Use a migration to retire a plan. Each active subscriber gets a link, signs the new terms in their wallet, and moves to the new plan. To change the price of a plan you keep, use [price changes](/subscriptions/price-changes).
+
+```mermaid
+flowchart LR
+  A["POST /plan-migrations"] --> B["Old plan closed to new customers"]
+  A --> C["A link for each subscriber"]
+  C -->|signs| D["New plan, new price"]
+  C -->|does nothing| E["Old vault keeps its old terms"]
+```
+
+## Start a migration
+
+<Endpoint method="POST" path="/plan-migrations" />
+
+```bash
+curl -X POST http://localhost:3001/plan-migrations \
+  -H "Authorization: Bearer $ORBIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "legacy_plan_id": "'$OLD_PLAN'",
+    "target_plan_id": "'$NEW_PLAN'",
+    "sunset_at": "2027-03-01T00:00:00Z",
+    "discount_percent": 20
+  }'
+```
+
+Both plans must be yours and priced in USDC. `discount_percent` goes from 0 to 90 and lowers the new price for people who migrate.
+
+The answer has one `migrationUrl` per subscriber. **Orbit does not send these links.** Send them yourself.
+
+<Warning>
+  Starting a migration closes the old plan to new customers at once, and there is no route to undo it.
+</Warning>
+
+The server needs `PLAN_MIGRATION_LINK_SECRET`, at least 32 bytes long. If you change it, links you already sent stop working.
+
+## Follow progress
+
+<Endpoint method="GET" path="/plan-migrations" />
+
+Each subscriber is `pending`, `migrated` or `sunset_expired`. Amounts here are in USDC, not raw units.
+
+## The subscriber's page
+
+The link is `/migrate/<token>` on your `FRONTEND_URL`. These routes need no API key.
+
+<Steps>
+  <Step title="Show the new terms">
+    <Endpoint method="GET" path="/plan-migration-links/{token}" />
+  </Step>
+  <Step title="Get and sign two transactions">
+    <Endpoint method="POST" path="/plan-migration-links/{token}/prepare" />
+
+    Send `{ "step": "allowance" }`, have the subscriber sign and submit it, then do the same with `"vault_terms"`. The allowance covers 12 payments.
+  </Step>
+  <Step title="Confirm">
+    <Endpoint method="POST" path="/plan-migration-links/{token}/confirm" />
+
+    Send both transaction hashes. Orbit checks the transactions and the vault before it moves the subscription. If you get `409` because something is not confirmed yet, try again.
+  </Step>
+</Steps>
+
+<Note>
+  **Preview.** This uses [`update_vault_terms`](/contracts/update-vault-terms), which is not on the testnet deployment yet.
+</Note>
+
+`shared_vault` means the subscriber has another open subscription with you. Both use one vault, so its terms cannot change for only one of them.
+
+Checked against [`plan-migrations.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/plan-migrations.js) at `3905bcc`.

@@ -1,0 +1,72 @@
+---
+title: "Compliance"
+description: "Audit log, tax records, customer erasure and signed revenue statements."
+---
+
+<Note>
+  These routes store and export records. They are not tax or legal advice.
+</Note>
+
+## Audit log
+
+<Endpoint method="GET" path="/audit-logs" />
+
+Shows who changed what: the actor, the action, the values before and after, and the IP address. Filter by `action` (such as `plan.create` or `subscription.refund`), `resource_type`, `start_date` and `end_date`. Pages use `limit` (at most 100) and `offset`.
+
+## Tax records
+
+<Endpoint method="GET" path="/compliance/tax-profile" />
+
+<Endpoint method="PUT" path="/compliance/tax-profile" />
+
+The first time, send `businessLegalName`, `registeredEntityAddress`, `country` and `taxId`. Later, send only what changes.
+
+<Endpoint method="GET" path="/compliance/contractors" />
+
+<Endpoint method="PUT" path="/compliance/contractors" />
+
+One record per wallet. A new record needs `walletAddress`, `legalName` and `country`. `taxForm` is `W-9`, `W-8BEN` or `pending`.
+
+Tax IDs are encrypted. You can write them but never read them back: answers only have `hasTaxId` and `taxIdLast4`. To remove one, send `"clearTaxId": true`. Do not send a masked value such as `***1234`, which returns `400`.
+
+Set `TAX_ID_ENCRYPTION_KEY` in production, and keep it safe. If you lose or change it, saved tax IDs cannot be read.
+
+<Endpoint method="GET" path="/compliance/tax-export" />
+
+`?year=2026&format=csv` downloads the year's records. The year is in UTC.
+
+<Warning>
+  At the pinned version, the export contains only **refunds**, as negative amounts in raw units (`currency` is `USDC_UNITS`). It is not a full tax report. For income, use the [transaction export](/api-reference/analytics#export-transactions). For payroll, use [payments of a year](/payroll/records-and-contacts#payments-of-a-year).
+</Warning>
+
+## Erase a customer
+
+<Endpoint method="POST" path="/privacy/erasure-request" />
+
+For privacy requests. Only an owner can do it. Orbit replaces the wallet address with a made-up name in subscriptions, payments and the audit log, deletes survey answers and extra data, and destroys the customer's encryption key. Amounts and transaction hashes stay, so your totals do not change.
+
+You get a signed certificate as evidence. Sending the same request again returns the same certificate.
+
+<Warning>
+  This cannot be undone, and it does **not** close the vault on-chain. [Cancel the subscription](/subscriptions/manage-subscriptions#cancel) first. The blockchain itself keeps its public history, which nobody can erase.
+</Warning>
+
+## Signed revenue statements
+
+<Endpoint method="POST" path="/proofs/mrr-attestation" />
+
+Makes a signed statement such as "revenue is at least X", without listing your customers. `min_mrr` and `max_mrr` are in raw units. `attested_mrr_exceeds_minimum` is true only when both limits are met. The statement itself shows `min_mrr` but not `max_mrr`.
+
+<Endpoint method="POST" path="/proofs/verify" />
+
+Anyone can check a statement here. If it is not valid you get `400` with `valid: false`.
+
+<Warning>
+  Know what this proves before you show it to an investor:
+
+  - It is a statement signed by your Orbit server, not a zero-knowledge proof. Only the same server can check it, because the signature uses a secret key.
+  - It adds up **one payment per active subscriber**. Yearly or weekly plans are not turned into a monthly number.
+  - `mrr_tier_bracket` is only a label. Rely on `min_mrr` and `attested_mrr_exceeds_minimum`.
+</Warning>
+
+Checked against [`compliance.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/compliance.js) and [`privacy.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/privacy.js) and [`proofs.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/proofs.js) at `3905bcc`.
