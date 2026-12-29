@@ -19,6 +19,7 @@ Notable changes to the documentation site, newest first, grouped by week. Add an
 - The arguments of `record_failed_pull` were in the wrong order, and a failed `pull_funds` was said to save the defaulted status. It does not.
 - The trust model left `batch_disburse_delegated` out of the functions a pause stops.
 - Setup notes from running the API at the pinned commit: update the Stellar SDK, use `schema.sql` and not `migrate:up`, and add two missing columns before using the merchant profile.
+- The invoice check returns `500` for every invoice that exists. Its page described a response it never sends.
 - `/trigger-pull` does not work with the shared testnet contract, and the RPC proxy needs `params`. The pages did not say so.
 - The payload of `subscription.price_change_authorized` was listed with a `plan_id` it does not have, and the OpenAPI subscription status had no `cancelling`.
 

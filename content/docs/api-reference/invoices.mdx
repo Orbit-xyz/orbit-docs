@@ -56,7 +56,7 @@ PDFs are kept in the Supabase storage bucket named by `INVOICE_STORAGE_BUCKET` (
 <Endpoint method="GET" path="/api/verify/invoice/{invoiceId}" />
 
 <Warning>
-  Do not use `is_valid` as proof of payment. The route only repeats what the database says, and most of its fields are not filled in by the current invoice table. To prove a payment, look up `transaction_hash` on Stellar Expert or with `getTransaction`.
+  This route does not work at the moment. It returns `404` for an unknown invoice, and `500` for every invoice that exists. To prove a payment, look up `transaction_hash` on Stellar Expert or with `getTransaction`.
 </Warning>
 
 Checked against [`invoices.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/invoices.js) and [`index.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/index.js) at `3905bcc`.

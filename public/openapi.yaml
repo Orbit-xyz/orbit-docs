@@ -5151,8 +5151,8 @@ paths:
       tags:
       - Invoices
       summary: Check an invoice record
-      description: Returns the stored record and a hash. It does not check the payment on-chain. Needs the
-        `viewer` role.
+      description: Does not work at the moment. It returns `500` for every invoice that exists. The `200`
+        below is what it is meant to return. Needs the `viewer` role.
       security:
       - apiKey: []
       parameters:
