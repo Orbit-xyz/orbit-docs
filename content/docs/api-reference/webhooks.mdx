@@ -90,7 +90,7 @@ The body is one JSON object. `event` holds the name and the other fields sit nex
 | `subscription.terms_mismatch` | The on-chain vault does not match the plan | `expected`, `actual`, `mismatches` |
 | `subscription.low_balance_warning` | A renewal is near and the wallet cannot cover it | `required_amount`, `balance`, `next_billing_date`, `topup_url` |
 | `subscription.allowance_expiring` | A renewal is near and the allowance will not cover it | `required_amount`, `allowance`, `next_billing_date`, `reapprove_url` |
-| `subscription.price_change_authorized` | The subscriber agreed to a new price | `plan_id`, `schedule_id` |
+| `subscription.price_change_authorized` | The subscriber agreed to a [new price](/subscriptions/price-changes) | `subscription_id`, `schedule_id`, `new_usdc_amount`, `effective_date` |
 | `payment.settled` | A pull is confirmed on-chain | `subscription_id`, `customer_wallet_address`, `amount`, `txHash`, `settled_at` |
 | `payment.refunded` | A refund is confirmed on-chain | `refund_id`, `subscription_id`, `refund_amount_units`, `reason`, `transaction_hash`, `confirmed_at` |
 | `payout.split.settled` | The [payout splits](/payroll/payout-splits) of a payment are paid | `primary_tx_hash`, `amount_usdc_units`, `merchant_retained_usdc_units`, `distributions` |

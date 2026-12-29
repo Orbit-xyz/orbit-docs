@@ -1,0 +1,117 @@
+---
+title: "Price changes"
+description: "Raise or lower a plan price, and let each customer approve it in their wallet."
+---
+
+The price a customer pays is stored in their vault, and only they can change it. So a new plan price applies to **new** customers on the date you choose, and to existing customers **once they sign**.
+
+```mermaid
+flowchart LR
+  A["You schedule a change"] --> B["Customers get a link"]
+  B -->|sign| C["They pay the new price"]
+  B -->|no answer| D{"non_response_action"}
+  D -->|keep_old_price| E["They keep the old price"]
+  D -->|cancel| F["Subscription is being cancelled"]
+```
+
+## Schedule a change
+
+<Endpoint method="POST" path="/plans/{id}/price-schedules" />
+
+```bash
+curl -X POST http://localhost:3001/plans/$PLAN_ID/price-schedules \
+  -H "Authorization: Bearer $ORBIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "effective_date": "2027-03-01T00:00:00Z", "new_usdc_amount": 350000000 }'
+```
+
+<ParamField body="effective_date" type="ISO 8601" required>
+  When new customers start to pay the new price. It must be at least `advance_notice_days` away.
+</ParamField>
+
+<ParamField body="new_usdc_amount" type="integer" required>
+  Raw token units. `350000000` is 35 USDC.
+</ParamField>
+
+<ParamField body="new_price_amount" type="number">
+  The new price in the plan's currency, for USD and EUR plans.
+</ParamField>
+
+<ParamField body="advance_notice_days" type="integer" default="30">
+  From 0 to 365.
+</ParamField>
+
+<ParamField body="non_response_action" type="string" default="keep_old_price">
+  What happens to customers who do not answer: `keep_old_price` or `cancel`.
+</ParamField>
+
+A date that is too close returns `400` with `code: "notice_too_short"` and the `earliest_effective_date` you can use.
+
+## What happens next
+
+| When | What Orbit does |
+|---|---|
+| The notice period starts | Creates a private link for each open subscription, emails it when the subscription has an address, and sends you `plan.price_change_upcoming` with every link |
+| The customer signs | Sends `subscription.price_change_authorized` |
+| The effective date | Changes the plan price for new customers and sends `plan.price_changed` |
+| 7 days later | Closes unanswered requests and sends `plan.price_change_expired` |
+
+Customers without an email address hear nothing from Orbit. Take their links from the [webhook](/api-reference/webhooks) and send them yourself.
+
+<Warning>
+  With `cancel`, Orbit marks the subscription `cancelling` but **you** must close the vault with [`POST /subscriptions/{id}/cancel`](/subscriptions/manage-subscriptions#cancel). A customer who did not get the full notice is never cancelled this way.
+</Warning>
+
+## List, cancel or run now
+
+<Endpoint method="GET" path="/plans/{id}/price-schedules" />
+
+Returns `price_schedules`, sorted by date. The `status` goes from `scheduled` to `notified` to `applied`, or to `cancelled`.
+
+<Endpoint method="DELETE" path="/price-schedules/{id}" />
+
+Cancels a change that is not applied yet. Open links stop working. Customers who already signed **stay on the new price**, because it is in their vault.
+
+<Endpoint method="POST" path="/price-schedules/process" />
+
+Runs the steps above at once for your own plans. A worker normally does it. Useful in tests.
+
+## The approval page
+
+The link is `/price-change/<token>` on your `FRONTEND_URL`. The token is the only credential, so treat the link like a password. These routes need no API key.
+
+<Steps>
+  <Step title="Show the change">
+    <Endpoint method="GET" path="/price-reauthorizations/{token}" />
+
+    Returns both prices, the plan, the merchant and `signing.open`.
+  </Step>
+  <Step title="Get the transactions">
+    <Endpoint method="POST" path="/price-reauthorizations/{token}/prepare" />
+
+    Returns two transactions, valid for 5 minutes. The customer signs and submits `allowance` first, then `vault_terms`. The allowance covers 12 payments at the new price.
+  </Step>
+  <Step title="Confirm">
+    <Endpoint method="POST" path="/price-reauthorizations/{token}/authorize" />
+
+    Send the `tx_hash` of `vault_terms`. Orbit reads the vault and approves the request only if it charges the new price. `202` means the transaction is not confirmed yet, so try again.
+  </Step>
+</Steps>
+
+<Note>
+  **Preview.** Approval uses [`update_vault_terms`](/contracts/update-vault-terms), which is not on the testnet deployment yet.
+</Note>
+
+### Why a customer may not be able to sign
+
+| Status | `code` | What to do |
+|---|---|---|
+| `409` | `too_early` | A payment at the old price is still due first. Wait for it, or until `opens_by` |
+| `409` | `shared_vault` | The vault also pays for another plan of yours. Agree on the price directly |
+| `409` | `vault_missing` | There is no open vault |
+| `409` | `subscription_closed` | The subscription has ended |
+| `409` | `vault_not_updated` | The new terms are not signed yet |
+| `410` | `expired`, `withdrawn` | The request ended, or you cancelled the change |
+| `422` | `transaction_failed` | The transaction failed. Prepare it again |
+
+Checked against [`price-indexation.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/price-indexation.js) at `3905bcc`.

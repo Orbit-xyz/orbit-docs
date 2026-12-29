@@ -88,3 +88,9 @@ The `plan` object is the full stored row, so it can include more columns, such a
 | `429` | [Rate limit](/api-reference/rate-limits) exceeded |
 | `500` | Database error |
 | `503` | The primary database is unavailable, so writes are suspended |
+
+## List your plans
+
+<Endpoint method="GET" path="/plans" />
+
+Returns `{ "plans": [...] }` with every plan of your merchant, newest first and without pages. To change a price later, see [Price changes](/subscriptions/price-changes).

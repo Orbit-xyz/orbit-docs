@@ -1,0 +1,62 @@
+---
+title: "Invoices"
+description: "List the PDF receipts Orbit makes for each payment, and download them."
+---
+
+Orbit makes one PDF receipt for each settled payment. It shows the merchant, the customer's wallet, the plan, the amount, the time and the transaction, with a QR code to check it on Stellar Expert.
+
+## List invoices
+
+<Endpoint method="GET" path="/invoices" />
+
+<Endpoint method="GET" path="/subscriptions/{id}/invoices" />
+
+Both return every invoice, newest payment first, without pages.
+
+```json
+{
+  "invoices": [
+    {
+      "id": "0b8f6a52-7d5e-4c86-a1de-1f1f0a6f2c11",
+      "subscription_id": "b2a9e4c1-3d5f-4a7b-8c9d-0e1f2a3b4c5d",
+      "invoice_number": "ORB-7C1E2D4A0F6B",
+      "status": "ready",
+      "transaction_hash": "41e9a0b6...8233",
+      "ledger_sequence": 6419643,
+      "settled_at": "2026-12-29T10:00:00.000Z",
+      "generated_at": "2026-12-29T10:00:02.000Z",
+      "created_at": "2026-12-29T10:00:01.000Z"
+    }
+  ]
+}
+```
+
+| `status` | Meaning |
+|---|---|
+| `processing` | The PDF is being made |
+| `ready` | You can download it |
+| `failed` | The PDF could not be made. The payment itself is fine |
+
+There is no amount in the list. For amounts, use the [transaction export](/api-reference/analytics#export-transactions).
+
+## Download a PDF
+
+<Endpoint method="GET" path="/invoices/{id}/download" />
+
+```json
+{ "url": "https://...", "expires_in": 60 }
+```
+
+The link works for 60 seconds, so ask for it when the customer clicks. Do not store it. An invoice that is not `ready` returns `409`.
+
+PDFs are kept in the Supabase storage bucket named by `INVOICE_STORAGE_BUCKET` (default `invoices`). Create it as a **private** bucket.
+
+## Check an invoice
+
+<Endpoint method="GET" path="/api/verify/invoice/{invoiceId}" />
+
+<Warning>
+  Do not use `is_valid` as proof of payment. The route only repeats what the database says, and most of its fields are not filled in by the current invoice table. To prove a payment, look up `transaction_hash` on Stellar Expert or with `getTransaction`.
+</Warning>
+
+Checked against [`invoices.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/invoices.js) and [`index.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/index.js) at `3905bcc`.

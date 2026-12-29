@@ -1,0 +1,137 @@
+---
+title: "Relayer"
+description: "Let the server pay network fees for merchants and new customers."
+---
+
+Every Stellar transaction costs a small fee in XLM. The relayer pays it, so a merchant or a new customer can use Orbit with USDC only.
+
+| Who is helped | They sign | Route |
+|---|---|---|
+| A merchant who bills | An authorization for one `pull_funds` | `/relay/prepare-pull`, `/relay/submit-pull` |
+| A customer who subscribes | Their whole transaction | `/api/relayer/sponsor` |
+
+## Bill without XLM
+
+```mermaid
+sequenceDiagram
+  participant M as Your server
+  participant A as Orbit API
+  participant N as Stellar
+  M->>A: POST /relay/prepare-pull
+  A-->>M: auth_entry_xdr
+  M->>M: Sign it with the merchant key
+  M->>A: POST /relay/submit-pull
+  A->>N: pull_funds, fee paid by the relayer
+  N-->>A: Confirmed
+  A-->>M: 200
+```
+
+<Endpoint method="POST" path="/relay/prepare-pull" />
+
+<Endpoint method="POST" path="/relay/submit-pull" />
+
+```ts
+import { Keypair, authorizeEntry, xdr } from "@stellar/stellar-sdk";
+
+const call = (path: string, body: object) =>
+  fetch(`${API}${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).then((res) => res.json());
+
+const prepared = await call("/relay/prepare-pull", { subscription_id });
+
+const signed = await authorizeEntry(
+  xdr.SorobanAuthorizationEntry.fromXDR(prepared.auth_entry_xdr, "base64"),
+  Keypair.fromSecret(process.env.MERCHANT_SECRET!),
+  prepared.valid_until_ledger,
+  prepared.network_passphrase,
+);
+
+const result = await call("/relay/submit-pull", {
+  subscription_id,
+  signed_auth_entry_xdr: signed.toXDR("base64"),
+});
+```
+
+The signature allows this one pull and nothing else. It is valid for about 8 minutes (100 ledgers).
+
+The answers mean the same as for [`POST /submit-pull`](/api-reference/submit-pull#transaction-confirmation): `200` settled, `202` not confirmed yet, `502` failed. They also have `sponsor_address`, `fee_charged_stroops` and `attempts`. `/relay/submit-pull` accepts an [`Idempotency-Key`](/api-reference/idempotency).
+
+## Sponsor a new customer
+
+<Endpoint method="POST" path="/api/relayer/sponsor" />
+
+<Endpoint method="POST" path="/relay/sponsor-transaction" />
+
+Both do the same. The second is the old path. No API key is needed, because checkout pages call them.
+
+```json
+{ "signed_tx_xdr": "AAAAAgAAAAB..." }
+```
+
+The relayer only pays for transactions that create a vault for a registered merchant. It accepts:
+
+- one of `create_vault`, `create_vault_with_grace_period`, `create_vault_with_setup_fee`, `create_vault_with_trial`, `create_vault_trial_setup_fee`, `create_vault_with_recovery`, `create_vault_with_signature` or `create_vault_delegated`,
+- `approve` on an allowed token, with Orbit as the spender,
+- adding a trustline for an allowed asset.
+
+There must be at least one vault, and all vaults must be for the same merchant. Send the transaction signed by the customer, not a fee bump.
+
+| Status | `status` | Meaning |
+|---|---|---|
+| `200` | `SUCCESS` | Confirmed |
+| `202` | `PENDING` | Sent, not confirmed yet. Check `tx_hash` |
+| `422` | `FAILED` | Failed on-chain |
+
+## Fee budget
+
+<Endpoint method="GET" path="/relay/budget" />
+
+```json
+{
+  "budget": {
+    "usage_date": "2026-12-29",
+    "daily_limit_stroops": 50000000,
+    "used_stroops": 1240000,
+    "remaining_stroops": 48760000,
+    "sponsored_transactions": 11
+  }
+}
+```
+
+Each merchant has a daily limit. 1 XLM is 10,000,000 stroops, so the default is 5 XLM. Sponsored customers use the budget of the merchant they subscribe to.
+
+## Set up the relayer
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `RELAYER_SECRET_KEY` | None | Account that pays the fees. Required, with `ORBIT_CONTRACT_ID` |
+| `RELAYER_CHANNEL_SECRET_KEYS` | None | Extra accounts, separated by commas, to send several transactions at once |
+| `RELAYER_DAILY_FEE_LIMIT_STROOPS` | `50000000` | Daily limit per merchant |
+| `RELAYER_MAX_FEE_STROOPS` | `5000000` | Most to pay for one transaction |
+| `RELAYER_ALLOWED_TOKEN_CONTRACTS` | `USDC_CONTRACT_ID` | Tokens a sponsored vault can use |
+| `RELAYER_ALLOWED_TRUSTLINE_ASSETS` | None | Assets as `CODE:ISSUER` |
+| `RELAYER_RATE_LIMIT_MAX` | `10` | Pull requests per minute per merchant |
+| `RELAYER_SPONSOR_RATE_LIMIT_MAX` | `5` | Sponsor requests per minute per IP address |
+
+Keep only a small XLM balance in the relayer account, and watch it.
+
+## Errors
+
+| Status | `code` | What to do |
+|---|---|---|
+| `400` | `invalid_authorization` | Sign the entry you got from `/relay/prepare-pull` for the same subscription |
+| `400` | `authorization_expired` | Prepare it again |
+| `401` | `invalid_signature`, `unsigned_transaction` | Sign with the merchant's or the customer's wallet |
+| `403` | `recipient_not_allowed` | The vault is not for a registered merchant |
+| `403` | `token_not_allowed`, `function_not_allowed`, `contract_not_allowed`, `operation_not_allowed`, `source_not_allowed` | Remove what the relayer does not pay for |
+| `422` | `simulation_failed` | The transaction would fail. The message says why |
+| `422` | `fee_cap_exceeded` | The network is expensive right now. Try later |
+| `429` | `daily_budget_exceeded` | Wait, or raise the limit |
+| `502` | `submission_rejected` | The network refused it |
+| `503` | `relayer_busy` | Wait for `Retry-After` seconds |
+| `503` | `relayer_unavailable` | Set `RELAYER_SECRET_KEY` |
+
+Checked against [`routes/relay.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/routes/relay.js) and [`relayer.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/relayer.js) and [`sponsorship.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/sponsorship.js) at `3905bcc`.

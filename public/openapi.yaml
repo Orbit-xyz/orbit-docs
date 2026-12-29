@@ -34,6 +34,16 @@ tags:
     description: Share each payment between several wallets.
   - name: Payroll
   - name: Analytics
+  - name: Usage
+    description: Metered usage events and totals.
+  - name: Price changes
+    description: Scheduled plan prices that customers approve.
+  - name: Invoices
+    description: PDF receipts for settled payments.
+  - name: Relayer
+    description: Transactions whose network fee the server pays.
+  - name: Rates and RPC
+    description: Public exchange rates and read-only Soroban calls.
 paths:
   /coupons:
     post:
@@ -317,6 +327,39 @@ paths:
             schema:
               $ref: '#/components/schemas/CouponValidationRequest'
   /plans:
+    get:
+      tags:
+      - Plans
+      summary: List plans
+      description: Needs the `viewer` role and, for a scoped key, `plans:write`.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Plans, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - plans
+                properties:
+                  plans:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Plan'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
     post:
       tags: [Plans]
       summary: Create a plan
@@ -4121,6 +4164,2886 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /usage-records:
+    post:
+      tags:
+      - Usage
+      summary: Record usage
+      description: Counts one usage event. The same `idempotency_key` is counted once per merchant. Needs
+        the `developer` role.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - subscription_id
+              - metric
+              - quantity
+              - idempotency_key
+              properties:
+                subscription_id:
+                  type: string
+                  format: uuid
+                metric:
+                  type: string
+                  maxLength: 64
+                  pattern: ^[a-zA-Z0-9_.:-]{1,64}$
+                quantity:
+                  type: integer
+                  minimum: 1
+                idempotency_key:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                occurred_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                  description: When it happened. Defaults to now. At most 24 hours old and 5 minutes ahead.
+            example:
+              subscription_id: c1f7b9e0-1234-4678-9abc-def012345678
+              metric: compute_seconds
+              quantity: 120
+              idempotency_key: compute-2026-12-29-001
+      responses:
+        '200':
+          description: This `idempotency_key` was already counted. Nothing changed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - accepted
+                - duplicate
+                - late
+                - window_start
+                properties:
+                  accepted:
+                    type: boolean
+                  duplicate:
+                    type: boolean
+                  late:
+                    type: boolean
+                    description: The event belongs to an earlier 5-minute window. It is still counted.
+                  window_start:
+                    type: string
+                    format: date-time
+        '202':
+          description: Event counted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - accepted
+                - duplicate
+                - late
+                - window_start
+                properties:
+                  accepted:
+                    type: boolean
+                  duplicate:
+                    type: boolean
+                  late:
+                    type: boolean
+                    description: The event belongs to an earlier 5-minute window. It is still counted.
+                  window_start:
+                    type: string
+                    format: date-time
+        '400':
+          description: A field is invalid, or `occurred_at` is outside the accepted range (`invalid_occurred_at`,
+            `too_old`, `in_future`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no database or no Redis
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /usage-reconciliation/{subscriptionId}:
+    get:
+      tags:
+      - Usage
+      summary: Compare usage with the plan limit
+      description: Adds up saved usage of the plan's `usage_metric` for the current billing cycle. Needs
+        the `viewer` role and, for a scoped key, `subscribers:read`.
+      security:
+      - apiKey: []
+      parameters:
+      - name: subscriptionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Usage in this cycle
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - subscription_id
+                - metric
+                - period_start
+                - period_end
+                - quantity
+                - limit
+                - remaining
+                - overage
+                - status
+                properties:
+                  subscription_id:
+                    type: string
+                    format: uuid
+                  metric:
+                    type:
+                    - string
+                    - 'null'
+                  period_start:
+                    type: string
+                    format: date-time
+                  period_end:
+                    type: string
+                    format: date-time
+                  quantity:
+                    type: string
+                  limit:
+                    type:
+                    - string
+                    - 'null'
+                    description: The plan's `usage_limit`, or `null` for no limit
+                  remaining:
+                    type:
+                    - string
+                    - 'null'
+                  overage:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                    - within_limit
+                    - over_limit
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no database
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /usage-rollups/run:
+    post:
+      tags:
+      - Usage
+      summary: Save finished usage windows now
+      description: Saves every finished 5-minute window to the database. A worker normally does this. Needs
+        the `developer` role.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: What was saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - scanned
+                - committed
+                - duplicates
+                properties:
+                  scanned:
+                    type: integer
+                  committed:
+                    type: integer
+                  duplicates:
+                    type: integer
+                    description: Batches an earlier run had already saved
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no database or no Redis
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /plans/{id}/price-schedules:
+    get:
+      tags:
+      - Price changes
+      summary: List price changes
+      description: Needs the `viewer` role and, for a scoped key, `plans:write`.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Changes, by effective date
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - price_schedules
+                properties:
+                  price_schedules:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PriceSchedule'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/PlanNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags:
+      - Price changes
+      summary: Schedule a price change
+      description: Needs the `admin` role and, for a scoped key, `plans:write`.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - effective_date
+              - new_usdc_amount
+              properties:
+                effective_date:
+                  type: string
+                  format: date-time
+                new_usdc_amount:
+                  type: integer
+                  minimum: 1
+                  description: New price in raw token units
+                new_price_amount:
+                  type: number
+                  exclusiveMinimum: 0
+                  description: New price in the plan currency, for USD and EUR plans
+                advance_notice_days:
+                  type: integer
+                  minimum: 0
+                  maximum: 365
+                  default: 30
+                non_response_action:
+                  type: string
+                  enum:
+                  - keep_old_price
+                  - cancel
+                  default: keep_old_price
+            example:
+              effective_date: '2027-03-01T00:00:00Z'
+              new_usdc_amount: 350000000
+      responses:
+        '201':
+          description: Change scheduled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - price_schedule
+                properties:
+                  message:
+                    type: string
+                  price_schedule:
+                    $ref: '#/components/schemas/PriceSchedule'
+                  notified:
+                    type: integer
+                    description: Customers notified. Only present when the notice went out at once
+        '400':
+          description: Invalid request, or the date does not leave the full notice (`notice_too_short`)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+                  earliest_effective_date:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/PlanNotFound'
+        '409':
+          description: A change already exists for that date
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /price-schedules/{id}:
+    delete:
+      tags:
+      - Price changes
+      summary: Cancel a price change
+      description: Works until the change is applied. Open approval links stop working. Needs the `admin`
+        role and, for a scoped key, `plans:write`.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Change cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - price_schedule
+                properties:
+                  message:
+                    type: string
+                  price_schedule:
+                    $ref: '#/components/schemas/PriceSchedule'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found, or already applied or cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /price-schedules/process:
+    post:
+      tags:
+      - Price changes
+      summary: Run the price change steps now
+      description: Sends due notices, applies due changes and expires unanswered requests, for your own
+        plans. A worker normally does this. Needs the `admin` role and, for a scoped key, `plans:write`.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: What was done
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - notified
+                - emailed
+                - applied
+                - expired
+                - cancelling
+                - errors
+                properties:
+                  notified:
+                    type: integer
+                  emailed:
+                    type: integer
+                  applied:
+                    type: integer
+                  expired:
+                    type: integer
+                  cancelling:
+                    type: integer
+                  errors:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /price-reauthorizations/{token}:
+    get:
+      tags:
+      - Price changes
+      summary: Read a price change request
+      description: For the approval page. The token in the link is the only credential.
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          description: The token at the end of the approval link
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - subscription_id
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - pending
+                    - authorized
+                    - expired
+                    - withdrawn
+                    - subscription_closed
+                  subscription_id:
+                    type: string
+                    format: uuid
+                  customer_wallet_address:
+                    type:
+                    - string
+                    - 'null'
+                  plan:
+                    type: object
+                    properties:
+                      id:
+                        type:
+                        - string
+                        - 'null'
+                        format: uuid
+                      name:
+                        type:
+                        - string
+                        - 'null'
+                      interval_seconds:
+                        type:
+                        - integer
+                        - 'null'
+                  merchant:
+                    type: object
+                    properties:
+                      name:
+                        type:
+                        - string
+                        - 'null'
+                      wallet_address:
+                        type:
+                        - string
+                        - 'null'
+                  current_usdc_amount:
+                    type:
+                    - string
+                    - 'null'
+                    description: Raw token units
+                    example: '290000000'
+                  new_usdc_amount:
+                    type:
+                    - string
+                    - 'null'
+                    description: Raw token units
+                    example: '290000000'
+                  effective_date:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                  expires_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                  non_response_action:
+                    type: string
+                    enum:
+                    - keep_old_price
+                    - cancel
+                  resolution:
+                    type:
+                    - string
+                    - 'null'
+                    enum:
+                    - kept_old_price
+                    - cancelled
+                    - null
+                  authorized_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                  transaction_hash:
+                    type:
+                    - string
+                    - 'null'
+                  signing:
+                    type:
+                    - object
+                    - 'null'
+                    description: Whether the customer can sign now. `null` when the vault could not be read.
+                    properties:
+                      open:
+                        type: boolean
+                      reason:
+                        type: string
+                      next_payment_due_at:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      opens_by:
+                        type: string
+                        format: date-time
+                  network_passphrase:
+                    type: string
+        '404':
+          description: Price change request not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /price-reauthorizations/{token}/prepare:
+    post:
+      tags:
+      - Price changes
+      summary: Prepare the approval transactions
+      description: 'Returns two unsigned transactions: a new token allowance, then `update_vault_terms`.'
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          description: The token at the end of the approval link
+      responses:
+        '200':
+          description: Transactions to sign, in order. Empty when already approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                properties:
+                  message:
+                    type: string
+                  status:
+                    type: string
+                  customer_wallet_address:
+                    type: string
+                  network_passphrase:
+                    type: string
+                  expires_in_seconds:
+                    type: integer
+                  transactions:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - purpose
+                      - transaction_xdr
+                      properties:
+                        purpose:
+                          type: string
+                          enum:
+                          - allowance
+                          - vault_terms
+                        transaction_xdr:
+                          type: string
+                          description: Base64 XDR
+                  authorize_url:
+                    type: string
+        '404':
+          description: Price change request not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`shared_vault`, `vault_missing`, `too_early` or `subscription_closed`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '410':
+          description: The merchant withdrew the change (`withdrawn`) or the request expired (`expired`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no contract ID or token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /price-reauthorizations/{token}/authorize:
+    post:
+      tags:
+      - Price changes
+      summary: Confirm the approval
+      description: Reads the vault. The request is approved only when the vault charges the new price.
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          description: The token at the end of the approval link
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                tx_hash:
+                  type: string
+                  pattern: ^[a-fA-F0-9]{64}$
+                  description: Hash of the `vault_terms` transaction
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - status
+                - subscription_id
+                properties:
+                  message:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                    - authorized
+                  subscription_id:
+                    type: string
+                    format: uuid
+                  new_usdc_amount:
+                    type: string
+                    description: Raw token units
+                    example: '290000000'
+                  effective_date:
+                    type: string
+                    format: date-time
+                  authorized_at:
+                    type: string
+                    format: date-time
+        '202':
+          description: The transaction is not confirmed yet. Try again shortly
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - status
+                - tx_hash
+                properties:
+                  message:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                    - pending
+                  tx_hash:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Price change request not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The vault does not charge the new price yet (`vault_not_updated`), or the subscription
+            is closed (`subscription_closed`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '410':
+          description: The merchant withdrew the change (`withdrawn`) or the request expired (`expired`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '422':
+          description: The transaction failed on-chain (`transaction_failed`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no contract ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /invoices:
+    get:
+      tags:
+      - Invoices
+      summary: List invoices
+      description: Needs the `viewer` role and, for a scoped key, `subscribers:read`.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Invoices, newest payment first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - invoices
+                properties:
+                  invoices:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invoice'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /subscriptions/{id}/invoices:
+    get:
+      tags:
+      - Invoices
+      summary: List invoices of a subscription
+      description: An unknown subscription returns an empty list. Needs the `viewer` role and, for a scoped
+        key, `subscribers:read`.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Invoices, newest payment first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - invoices
+                properties:
+                  invoices:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invoice'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /invoices/{id}/download:
+    get:
+      tags:
+      - Invoices
+      summary: Get a PDF link
+      description: Needs the `viewer` role and, for a scoped key, `subscribers:read`.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: A link that works for 60 seconds
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - url
+                - expires_in
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  expires_in:
+                    type: integer
+                    example: 60
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Invoice not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The PDF is not ready, or could not be made
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/verify/invoice/{invoiceId}:
+    get:
+      tags:
+      - Invoices
+      summary: Check an invoice record
+      description: Returns the stored record and a hash. It does not check the payment on-chain. Needs the
+        `viewer` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: invoiceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The record
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - verification_hash
+                - is_valid
+                properties:
+                  invoice_id:
+                    type: string
+                  merchant_address:
+                    type: string
+                  amount:
+                    type: string
+                  verification_status:
+                    type: string
+                  verification_hash:
+                    type: string
+                    description: SHA-256, in hex
+                  is_valid:
+                    type: boolean
+                  settled_at:
+                    type: string
+                    format: date-time
+                  settlement_transaction:
+                    type: string
+                  verified_at:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Invoice not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /relay/prepare-pull:
+    post:
+      tags:
+      - Relayer
+      summary: Prepare a sponsored pull
+      description: Returns a Soroban authorization entry for the merchant to sign. Needs the `developer`
+        role and, for a scoped key, `pull:execute`.
+      security:
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - subscription_id
+              properties:
+                subscription_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Entry to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - auth_entry_xdr
+                - valid_until_ledger
+                - network_passphrase
+                - merchant_address
+                - sponsor_address
+                - subscription_id
+                properties:
+                  auth_entry_xdr:
+                    type: string
+                    description: Base64 XDR
+                  valid_until_ledger:
+                    type: integer
+                  network_passphrase:
+                    type: string
+                  merchant_address:
+                    type: string
+                  sponsor_address:
+                    type: string
+                  subscription_id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '409':
+          description: The subscription is cancelled, or its promotion is not verified on-chain
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The pull would fail (`simulation_failed`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: No relayer is set up (`relayer_unavailable`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /relay/submit-pull:
+    post:
+      tags:
+      - Relayer
+      summary: Submit a sponsored pull
+      description: The relayer sends the transaction and pays the fee. Needs the `developer` role and, for
+        a scoped key, `pull:execute`.
+      security:
+      - apiKey: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - subscription_id
+              - signed_auth_entry_xdr
+              properties:
+                subscription_id:
+                  type: string
+                  format: uuid
+                signed_auth_entry_xdr:
+                  type: string
+                  description: Base64 XDR
+      responses:
+        '200':
+          description: Payment settled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - txHash
+                - sponsored
+                - sponsor_address
+                - attempts
+                properties:
+                  message:
+                    type: string
+                  txHash:
+                    type: string
+                  sponsored:
+                    type: boolean
+                  sponsor_address:
+                    type: string
+                  fee_charged_stroops:
+                    type:
+                    - integer
+                    - 'null'
+                  attempts:
+                    type: integer
+        '202':
+          description: Sent, but not confirmed yet
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - txHash
+                - sponsored
+                - sponsor_address
+                - attempts
+                properties:
+                  message:
+                    type: string
+                  txHash:
+                    type: string
+                  sponsored:
+                    type: boolean
+                  sponsor_address:
+                    type: string
+                  fee_charged_stroops:
+                    type:
+                    - integer
+                    - 'null'
+                  attempts:
+                    type: integer
+        '400':
+          description: '`subscription_id` is invalid, or the signature entry is not for this pull (`invalid_authorization`)
+            or has expired (`authorization_expired`)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '401':
+          description: Missing or invalid API key, or no valid merchant signature (`invalid_signature`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '409':
+          $ref: '#/components/responses/BillingConflict'
+        '422':
+          description: The pull would fail (`simulation_failed`), costs too much (`fee_cap_exceeded`), or
+            the `Idempotency-Key` was used with another body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          description: The payment failed on-chain, or the network refused it (`submission_rejected`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '503':
+          description: No relayer (`relayer_unavailable`), or all channels are busy (`relayer_busy`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /relay/budget:
+    get:
+      tags:
+      - Relayer
+      summary: Read the daily fee budget
+      description: Needs the `viewer` role and, for a scoped key, `pull:execute`.
+      security:
+      - apiKey: []
+      responses:
+        '200':
+          description: Budget for today
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - budget
+                properties:
+                  budget:
+                    type: object
+                    required:
+                    - usage_date
+                    - daily_limit_stroops
+                    - used_stroops
+                    - remaining_stroops
+                    - sponsored_transactions
+                    properties:
+                      usage_date:
+                        type: string
+                      daily_limit_stroops:
+                        type: integer
+                      used_stroops:
+                        type: integer
+                      remaining_stroops:
+                        type: integer
+                      sponsored_transactions:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: No relayer is set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /api/relayer/sponsor:
+    post:
+      tags:
+      - Relayer
+      summary: Sponsor a new customer
+      description: Pays the fee of a transaction that creates an Orbit vault. The customer signs it first.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                signed_tx_xdr:
+                  type: string
+                  description: The signed transaction. Required unless `tx_xdr` is sent
+                tx_xdr:
+                  type: string
+                  description: Old name for `signed_tx_xdr`
+                network_passphrase:
+                  type: string
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - tx_hash
+                - sponsored
+                - sponsor_address
+                - max_fee_stroops
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - SUCCESS
+                    - PENDING
+                    - FAILED
+                  tx_hash:
+                    type: string
+                  sponsored:
+                    type: boolean
+                  sponsor_address:
+                    type: string
+                  fee_charged_stroops:
+                    type:
+                    - integer
+                    - 'null'
+                  max_fee_stroops:
+                    type: integer
+                  error:
+                    type: string
+                  code:
+                    type: string
+        '202':
+          description: Sent, but not confirmed yet
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - tx_hash
+                - sponsored
+                - sponsor_address
+                - max_fee_stroops
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - SUCCESS
+                    - PENDING
+                    - FAILED
+                  tx_hash:
+                    type: string
+                  sponsored:
+                    type: boolean
+                  sponsor_address:
+                    type: string
+                  fee_charged_stroops:
+                    type:
+                    - integer
+                    - 'null'
+                  max_fee_stroops:
+                    type: integer
+                  error:
+                    type: string
+                  code:
+                    type: string
+        '400':
+          description: The transaction cannot be read or is for another network
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '401':
+          description: The customer did not sign it (`unsigned_transaction`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '403':
+          description: The transaction is not one the relayer pays for
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '422':
+          description: It would fail, costs too much, or failed on-chain
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          description: The network refused it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '503':
+          description: No relayer, or it is busy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /relay/sponsor-transaction:
+    post:
+      tags:
+      - Relayer
+      summary: Sponsor a new customer (old path)
+      description: Pays the fee of a transaction that creates an Orbit vault. The customer signs it first.
+        Same as `POST /api/relayer/sponsor`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                signed_tx_xdr:
+                  type: string
+                  description: The signed transaction. Required unless `tx_xdr` is sent
+                tx_xdr:
+                  type: string
+                  description: Old name for `signed_tx_xdr`
+                network_passphrase:
+                  type: string
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - tx_hash
+                - sponsored
+                - sponsor_address
+                - max_fee_stroops
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - SUCCESS
+                    - PENDING
+                    - FAILED
+                  tx_hash:
+                    type: string
+                  sponsored:
+                    type: boolean
+                  sponsor_address:
+                    type: string
+                  fee_charged_stroops:
+                    type:
+                    - integer
+                    - 'null'
+                  max_fee_stroops:
+                    type: integer
+                  error:
+                    type: string
+                  code:
+                    type: string
+        '202':
+          description: Sent, but not confirmed yet
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - tx_hash
+                - sponsored
+                - sponsor_address
+                - max_fee_stroops
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - SUCCESS
+                    - PENDING
+                    - FAILED
+                  tx_hash:
+                    type: string
+                  sponsored:
+                    type: boolean
+                  sponsor_address:
+                    type: string
+                  fee_charged_stroops:
+                    type:
+                    - integer
+                    - 'null'
+                  max_fee_stroops:
+                    type: integer
+                  error:
+                    type: string
+                  code:
+                    type: string
+        '400':
+          description: The transaction cannot be read or is for another network
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '401':
+          description: The customer did not sign it (`unsigned_transaction`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '403':
+          description: The transaction is not one the relayer pays for
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '422':
+          description: It would fail, costs too much, or failed on-chain
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          description: The network refused it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '503':
+          description: No relayer, or it is busy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /subscriptions/{id}/diagnostics:
+    get:
+      tags:
+      - Subscriptions
+      summary: Why did the last payment fail
+      description: Needs the `viewer` role and, for a scoped key, `subscribers:read`.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Last failure
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - failure
+                - next_billing_date
+                properties:
+                  failure:
+                    $ref: '#/components/schemas/PullFailure'
+                  next_billing_date:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+        '400':
+          description: Invalid subscription id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '409':
+          description: The subscription is cancelled, or its promotion is not verified on-chain
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+  /subscriptions/{id}/check-pull:
+    post:
+      tags:
+      - Subscriptions
+      summary: Look up an unconfirmed payment
+      description: Looks up the transaction of a payment that was sent but never confirmed. Needs the `developer`
+        role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The result is known and saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - txHash
+                - subscription
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - SUCCESS
+                    - FAILED
+                  txHash:
+                    type: string
+                  subscription:
+                    $ref: '#/components/schemas/Subscription'
+        '202':
+          description: Still not found
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - txHash
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - NOT_FOUND
+                  txHash:
+                    type: string
+        '400':
+          description: Invalid subscription id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '409':
+          description: No unconfirmed payment is recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+  /subscriptions/{id}/waive:
+    post:
+      tags:
+      - Subscriptions
+      summary: Skip a missed payment
+      description: No money moves. Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Payment skipped
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - subscription
+                - message
+                properties:
+                  subscription:
+                    $ref: '#/components/schemas/Subscription'
+                  message:
+                    type: string
+        '400':
+          description: Invalid subscription id, or invalid `Idempotency-Key`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '409':
+          description: The subscription is not past due, a charge is unconfirmed, or another billing operation
+            is running
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyReused'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+  /subscriptions/{id}/balance-reminder:
+    post:
+      tags:
+      - Subscriptions
+      summary: Email a top-up reminder
+      description: At most one per subscription every 24 hours. Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Email sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - sent
+                - recipient
+                - sent_at
+                - next_allowed_at
+                properties:
+                  sent:
+                    type: boolean
+                  recipient:
+                    type: string
+                    example: j***@example.com
+                  provider_message_id:
+                    type:
+                    - string
+                    - 'null'
+                  sent_at:
+                    type: string
+                    format: date-time
+                  next_allowed_at:
+                    type: string
+                    format: date-time
+        '400':
+          description: Invalid subscription id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '409':
+          description: The subscription is cancelled, or has no customer email (`no_contact_email`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '429':
+          description: Rate limit exceeded, or a reminder was sent less than 24 hours ago (`reminder_cooldown`)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                - code
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+                  next_allowed_at:
+                    type: string
+                    format: date-time
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          description: The email could not be sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+        '503':
+          description: Email is not set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
+  /subscriptions/{id}/recovery-link:
+    post:
+      tags:
+      - Subscriptions
+      summary: Make a payment link for a customer
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - recovery_url
+                - recovery_token
+                - expires_at
+                - subscription_id
+                properties:
+                  recovery_url:
+                    type: string
+                  recovery_token:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+                  subscription_id:
+                    type: string
+                    format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /subscriptions/{id}/timeline:
+    get:
+      tags:
+      - Subscriptions
+      summary: Read the history of a subscription
+      description: Needs the `viewer` role and, for a scoped key, `subscribers:read`.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Events, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - timeline
+                - subscription
+                properties:
+                  timeline:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - type
+                      - title
+                      - description
+                      - timestamp
+                      - status
+                      properties:
+                        id:
+                          type: string
+                        type:
+                          type: string
+                          enum:
+                          - subscription_created
+                          - settled_pull
+                          - failed_pull
+                          - dunning_retry
+                          - refund
+                          - cancelled
+                        title:
+                          type: string
+                        description:
+                          type: string
+                        amount:
+                          type: string
+                          description: Raw token units
+                          example: '290000000'
+                        timestamp:
+                          type: string
+                          format: date-time
+                        status:
+                          type: string
+                          enum:
+                          - success
+                          - failed
+                          - warning
+                          - info
+                        txHash:
+                          type: string
+                  subscription:
+                    $ref: '#/components/schemas/Subscription'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /subscriptions/{id}/refund:
+    post:
+      tags:
+      - Subscriptions
+      summary: Start a refund
+      description: Reserves the amount and returns an unsigned transaction. Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                payment_transaction_id:
+                  type: string
+                  format: uuid
+                  description: The payment to refund. Defaults to the latest
+                amount:
+                  type:
+                  - string
+                  - integer
+                  description: Raw token units. Defaults to all that is left
+                  example: '100000000'
+                prorated:
+                  type: boolean
+                  description: Refund the unused part of the cycle. Do not send it with `amount`
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        '202':
+          description: Transaction to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - refund
+                properties:
+                  message:
+                    type: string
+                  refund:
+                    $ref: '#/components/schemas/Refund'
+                  step:
+                    type: string
+                    enum:
+                    - approve
+                    - refund
+                  transaction_xdr:
+                    type: string
+                    description: Base64 XDR
+                  network_passphrase:
+                    type: string
+                  merchant_address:
+                    type: string
+                  expires_in_seconds:
+                    type: integer
+                  submit_url:
+                    type: string
+                  cancel_url:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Subscription not found, or it has no settled payment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Another refund reserved the amount first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Nothing is left, or the amount is too large
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - error
+                - refundable_units
+                properties:
+                  error:
+                    type: string
+                  refundable_units:
+                    type: string
+                    description: Raw token units
+                    example: '290000000'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no contract ID or token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subscriptions/{id}/refunds:
+    get:
+      tags:
+      - Subscriptions
+      summary: List refunds
+      description: Needs the `viewer` role and, for a scoped key, `subscribers:read`.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Refunds, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - refunds
+                properties:
+                  refunds:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Refund'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /refunds/{id}/submit:
+    post:
+      tags:
+      - Subscriptions
+      summary: Submit a signed refund step
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                signed_xdr:
+                  type: string
+                  description: The signed transaction. Send this or `tx_hash`, not both
+                tx_hash:
+                  type: string
+                  pattern: ^[a-fA-F0-9]{64}$
+                  description: Hash of a transaction you submitted yourself
+      responses:
+        '200':
+          description: Refund confirmed on-chain
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - refund
+                properties:
+                  message:
+                    type: string
+                  refund:
+                    $ref: '#/components/schemas/Refund'
+        '202':
+          description: Next transaction to sign, or not confirmed yet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  error:
+                    type: string
+                  approval_tx_hash:
+                    type: string
+                  refund:
+                    $ref: '#/components/schemas/Refund'
+                  step:
+                    type: string
+                    enum:
+                    - refund
+                    - approve
+                  transaction_xdr:
+                    type: string
+                    description: Base64 XDR
+                  network_passphrase:
+                    type: string
+                  merchant_address:
+                    type: string
+                  expires_in_seconds:
+                    type: integer
+                  submit_url:
+                    type: string
+                  cancel_url:
+                    type: string
+        '400':
+          description: Invalid body, or the transaction is not for this refund
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid API key, or no merchant signature
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Refund not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The refund failed, was cancelled or was not signed in time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The transaction was refused or failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no contract ID or token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /refunds/{id}/cancel:
+    post:
+      tags:
+      - Subscriptions
+      summary: Cancel an unsent refund
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Refund cancelled, or already finished
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - refund
+                properties:
+                  message:
+                    type: string
+                  refund:
+                    $ref: '#/components/schemas/Refund'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Refund not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The refund was already submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /subscriptions/{id}/cancel:
+    post:
+      tags:
+      - Subscriptions
+      summary: Start a cancellation
+      description: Stops payments at once and returns a `merchant_cancel_vault` transaction to sign. Needs
+        the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Cancelled without a transaction
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                properties:
+                  message:
+                    type: string
+                  subscription:
+                    $ref: '#/components/schemas/Subscription'
+                  vault_closed:
+                    type: boolean
+                  vault_kept_for:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+                    description: Other subscriptions that still use the vault
+                  subscription_id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+        '202':
+          description: Transaction to sign
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - subscription_id
+                - status
+                - transaction_xdr
+                - network_passphrase
+                - merchant_address
+                - expires_in_seconds
+                - submit_url
+                - abort_url
+                properties:
+                  message:
+                    type: string
+                  subscription_id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum:
+                    - cancelling
+                  transaction_xdr:
+                    type: string
+                    description: Base64 XDR
+                  network_passphrase:
+                    type: string
+                  merchant_address:
+                    type: string
+                  expires_in_seconds:
+                    type: integer
+                  submit_url:
+                    type: string
+                  abort_url:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no contract ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subscriptions/{id}/cancel/submit:
+    post:
+      tags:
+      - Subscriptions
+      summary: Submit a signed cancellation
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                signed_xdr:
+                  type: string
+                  description: The signed transaction. Send this or `tx_hash`, not both
+                tx_hash:
+                  type: string
+                  pattern: ^[a-fA-F0-9]{64}$
+                  description: Hash of a transaction you submitted yourself
+      responses:
+        '200':
+          description: Vault closed, subscription cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                properties:
+                  message:
+                    type: string
+                  subscription:
+                    $ref: '#/components/schemas/Subscription'
+                  vault_closed:
+                    type: boolean
+                  vault_kept_for:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+                    description: Other subscriptions that still use the vault
+                  subscription_id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+        '202':
+          description: Not confirmed yet
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - status
+                - tx_hash
+                properties:
+                  message:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                    - cancelling
+                  tx_hash:
+                    type: string
+        '400':
+          description: Invalid body, or the transaction does not close this vault
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid API key, or no merchant signature
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '409':
+          description: Start the cancellation first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The transaction failed. The subscription is as it was before
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no contract ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subscriptions/{id}/cancel/abort:
+    post:
+      tags:
+      - Subscriptions
+      summary: Undo an unsigned cancellation
+      description: Needs the `admin` role.
+      security:
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The subscription is as it was before, or cancelled if the vault is already closed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                properties:
+                  message:
+                    type: string
+                  subscription:
+                    $ref: '#/components/schemas/Subscription'
+                  vault_closed:
+                    type: boolean
+                  vault_kept_for:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+                    description: Other subscriptions that still use the vault
+                  subscription_id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The API key is not allowed to use this route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/SubscriptionNotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: The server has no contract ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /rates:
+    get:
+      tags:
+      - Rates and RPC
+      summary: Read fiat rates
+      description: The rates used to charge USD and EUR plans.
+      security: []
+      responses:
+        '200':
+          description: Rates
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - pairs
+                - supported_pairs
+                - slippage_tolerance_bps
+                - updated_at
+                properties:
+                  pairs:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - pair
+                      - base
+                      - quote
+                      - rate
+                      - source
+                      - fetched_at
+                      - available
+                      properties:
+                        pair:
+                          type: string
+                        base:
+                          type: string
+                        quote:
+                          type: string
+                        rate:
+                          type:
+                          - number
+                          - 'null'
+                        source:
+                          type:
+                          - string
+                          - 'null'
+                        fetched_at:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+                        available:
+                          type: boolean
+                  supported_pairs:
+                    type: array
+                    items:
+                      type: string
+                  slippage_tolerance_bps:
+                    type: integer
+                  updated_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /api/rates:
+    get:
+      tags:
+      - Rates and RPC
+      summary: Read Stellar asset prices
+      description: Prices for display, from the server cache.
+      security: []
+      responses:
+        '200':
+          description: Prices
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - assets
+                - supported_assets
+                - prices
+                - fiat_rates
+                - conversion_matrix
+                - last_sync_at
+                - rate_source
+                - cache_status
+                - fresh
+                - fallback_used
+                properties:
+                  assets:
+                    type: object
+                  supported_assets:
+                    type: array
+                    items:
+                      type: string
+                  prices:
+                    type: object
+                    description: USD price of each asset
+                  fiat_rates:
+                    type: object
+                  conversion_matrix:
+                    type: object
+                    description: '`conversion_matrix[from][to]` is how much of `to` one `from` is worth'
+                  last_sync_at:
+                    type:
+                    - string
+                    - 'null'
+                    format: date-time
+                  rate_source:
+                    type:
+                    - string
+                    - 'null'
+                  cache_status:
+                    type: string
+                  fresh:
+                    type: boolean
+                  fallback_used:
+                    type: boolean
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /rpc/proxy:
+    post:
+      tags:
+      - Rates and RPC
+      summary: Call Soroban RPC
+      description: A read-only JSON-RPC proxy.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - method
+              properties:
+                jsonrpc:
+                  type: string
+                  enum:
+                  - '2.0'
+                id:
+                  type:
+                  - string
+                  - number
+                  - 'null'
+                method:
+                  type: string
+                  enum:
+                  - getLedgerEntries
+                  - simulateTransaction
+                  - getLatestLedger
+                params:
+                  type:
+                  - object
+                  - array
+            example:
+              jsonrpc: '2.0'
+              id: 1
+              method: getLatestLedger
+      responses:
+        '200':
+          description: The JSON-RPC answer. `cached` is `true` when it came from the cache
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jsonrpc:
+                    type: string
+                  id:
+                    type:
+                    - string
+                    - number
+                    - 'null'
+                  result:
+                    type: object
+                  cached:
+                    type: boolean
+        '400':
+          description: The method or its params are not allowed, or the RPC server refused the request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: No RPC server answered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /simulate/quote:
+    post:
+      tags:
+      - Rates and RPC
+      summary: Simulate a transaction
+      description: Like `simulateTransaction` on the proxy, with a cache of about 10 ledgers.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - transaction
+              properties:
+                transaction:
+                  type: string
+                  description: Base64 XDR
+      responses:
+        '200':
+          description: The JSON-RPC answer, with `cached`
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - cached
+                properties:
+                  jsonrpc:
+                    type: string
+                  result:
+                    type: object
+                  cached:
+                    type: boolean
+        '400':
+          description: '`transaction` is missing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: No RPC server answered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   securitySchemes:
     customerSession:
@@ -4195,6 +7118,166 @@ components:
         type: string
         enum: ['true']
   schemas:
+    PriceSchedule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        plan_id:
+          type: string
+          format: uuid
+        merchant_id:
+          type: string
+          format: uuid
+        effective_date:
+          type: string
+          format: date-time
+        new_usdc_amount:
+          type: number
+          description: Raw token units
+        new_price_amount:
+          type:
+          - number
+          - 'null'
+          description: New price in the plan currency, for USD and EUR plans
+        status:
+          type: string
+          enum:
+          - scheduled
+          - notified
+          - applied
+          - cancelled
+        advance_notice_days:
+          type: integer
+        non_response_action:
+          type: string
+          enum:
+          - keep_old_price
+          - cancel
+        notified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        applied_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        subscription_id:
+          type: string
+          format: uuid
+        invoice_number:
+          type: string
+          example: ORB-7C1E2D4A0F6B
+        status:
+          type: string
+          enum:
+          - processing
+          - ready
+          - failed
+        transaction_hash:
+          type: string
+        ledger_sequence:
+          type:
+          - integer
+          - 'null'
+        settled_at:
+          type: string
+          format: date-time
+        generated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    Refund:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        subscription_id:
+          type: string
+          format: uuid
+        payment_transaction_id:
+          type: string
+          format: uuid
+        customer_wallet_address:
+          type: string
+        token_contract_id:
+          type: string
+        amount_units:
+          type: string
+          description: Raw token units
+          example: '290000000'
+        reason:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - pending
+          - submitted
+          - confirmed
+          - failed
+          - cancelled
+        tx_hash:
+          type:
+          - string
+          - 'null'
+        failure_reason:
+          type:
+          - string
+          - 'null'
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        confirmed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PullFailure:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+          - insufficient_balance
+          - insufficient_allowance
+          - expired_allowance
+          - rpc_timeout
+          - vault_terms_mismatch
+          - unknown
+        message:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        transaction_hash:
+          type:
+          - string
+          - 'null'
     Coupon:
       type: object
       properties:
@@ -4508,7 +7591,7 @@ components:
           type: string
         status:
           type: string
-          enum: [pending_vault, pending_promo, active, past_due, cancelled]
+          enum: [pending_vault, pending_promo, active, past_due, cancelling, cancelled]
         next_billing_date:
           type: string
           format: date-time

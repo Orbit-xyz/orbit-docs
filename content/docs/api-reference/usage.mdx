@@ -1,0 +1,81 @@
+---
+title: "Usage"
+description: "Report metered usage and compare it with the plan limit."
+---
+
+Send an event each time a customer uses something you charge for. Orbit adds the events up per subscription and metric.
+
+<Warning>
+  These routes only **count**. They do not work out a price or move money. To charge for usage, turn the quantity into token units yourself and call [`pull_metered_funds`](/contracts/pull-metered-funds). See [metered billing](/subscriptions/metered-billing).
+</Warning>
+
+```mermaid
+flowchart LR
+  A["Your app"] -->|POST /usage-records| B["5-minute window in Redis"]
+  B -->|worker or POST /usage-rollups/run| C["Hourly totals in the database"]
+  C --> D["GET /usage-reconciliation"]
+```
+
+The server needs `REDIS_URL`. Without it these routes return `503`.
+
+## Record usage
+
+<Endpoint method="POST" path="/usage-records" />
+
+```bash
+curl -X POST http://localhost:3001/usage-records \
+  -H "Authorization: Bearer $ORBIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "subscription_id": "c1f7b9e0-1234-4678-9abc-def012345678",
+    "metric": "compute_seconds",
+    "quantity": 120,
+    "idempotency_key": "compute-2026-12-29-001"
+  }'
+```
+
+| Field | Rules |
+|---|---|
+| `metric` | 1 to 64 letters, digits, `_`, `.`, `:` or `-`. Use exactly the plan's `usage_metric`, or it will not show in the comparison below |
+| `quantity` | A whole number above zero |
+| `idempotency_key` | 8 to 128 characters, in the **body**, not a header. Use one per event |
+| `occurred_at` | Optional ISO 8601 time. At most 24 hours old and 5 minutes in the future |
+
+| Response | Meaning |
+|---|---|
+| `202`, `accepted: true` | Counted |
+| `200`, `duplicate: true` | This key was counted before. Safe to ignore |
+
+If a request times out, send it again with the same `idempotency_key`. Keys are remembered for at least 48 hours.
+
+`late: true` means the event belongs to an earlier window. It is counted too.
+
+## Compare with the limit
+
+<Endpoint method="GET" path="/usage-reconciliation/{subscriptionId}" />
+
+```json
+{
+  "subscription_id": "c1f7b9e0-1234-4678-9abc-def012345678",
+  "metric": "compute_seconds",
+  "period_start": "2026-12-01T00:00:00.000Z",
+  "period_end": "2026-12-31T00:00:00.000Z",
+  "quantity": "125000",
+  "limit": "100000",
+  "remaining": "0",
+  "overage": "25000",
+  "status": "over_limit"
+}
+```
+
+Quantities are strings, because they can be larger than a JavaScript number can hold. The period ends at `next_billing_date` and is one billing interval long. Events of the last few minutes are missing until their window is saved.
+
+Going over the limit blocks nothing. Your app decides what to do.
+
+## Save finished windows now
+
+<Endpoint method="POST" path="/usage-rollups/run" />
+
+A worker saves windows on its own. Call this only when you need fresh totals, for example just before you bill. It returns `scanned`, `committed` and `duplicates`, and is safe to repeat. The current 5-minute window is never included.
+
+Checked against [`usage-meter.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/usage-meter.js) at `3905bcc`.

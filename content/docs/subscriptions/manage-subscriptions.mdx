@@ -1,0 +1,115 @@
+---
+title: "Manage a subscription"
+description: "Find out why a payment failed, then remind, refund, skip or cancel."
+---
+
+These are the routes behind the dashboard's subscriber view. Each one needs an [API key](/api-reference/authentication).
+
+| You want to | Use |
+|---|---|
+| Know why a payment failed | [Diagnose](#diagnose-a-failed-payment) |
+| Ask the customer to add funds | [Remind](#remind-the-customer) |
+| Let one missed payment go | [Skip](#skip-a-missed-payment) |
+| Give money back | [Refund](#refund) |
+| End the subscription | [Cancel](#cancel) |
+
+## Diagnose a failed payment
+
+<Endpoint method="GET" path="/subscriptions/{id}/diagnostics" />
+
+| `failure.code` | What to do |
+|---|---|
+| `insufficient_balance` | The customer needs more USDC. Remind them |
+| `insufficient_allowance`, `expired_allowance` | The customer must approve Orbit again |
+| `vault_terms_mismatch` | The vault does not match the plan. Check [`get_vault`](/contracts/get-vault) |
+| `rpc_timeout` | The result is unknown. Look it up below **before** you charge again |
+| `unknown` | Read `failure.message` |
+
+<Endpoint method="POST" path="/subscriptions/{id}/check-pull" />
+
+Looks up a payment that was sent but not confirmed, and saves the result. `202` means it is still not found.
+
+<Endpoint method="GET" path="/subscriptions/{id}/timeline" />
+
+Returns the payments, failures, retries, refunds and cancellation of a subscription, newest first.
+
+## Remind the customer
+
+<Endpoint method="POST" path="/subscriptions/{id}/balance-reminder" />
+
+Emails the address the customer gave at checkout. You can send one every 24 hours. A second one returns `429` with `next_allowed_at`. The server needs `RESEND_API_KEY` and `NOTIFICATION_FROM_EMAIL`.
+
+<Endpoint method="POST" path="/subscriptions/{id}/recovery-link" />
+
+Makes a link you can send yourself. `expires_at` is 7 days away.
+
+## Skip a missed payment
+
+<Endpoint method="POST" path="/subscriptions/{id}/waive" />
+
+Only for a `past_due` subscription. No money moves. It returns `409` while a charge is unconfirmed. Accepts an [`Idempotency-Key`](/api-reference/idempotency).
+
+## Refund
+
+A refund is a real transfer that the merchant signs. Nothing is reported as refunded until it is confirmed on-chain.
+
+```mermaid
+sequenceDiagram
+  participant M as Merchant
+  participant A as Orbit API
+  M->>A: POST /subscriptions/id/refund
+  A-->>M: 202, step approve or refund
+  M->>M: Sign transaction_xdr
+  M->>A: POST /refunds/id/submit
+  Note over M,A: After approve, you get the refund step. Sign and submit again.
+  A-->>M: 200, confirmed
+```
+
+<Endpoint method="POST" path="/subscriptions/{id}/refund" />
+
+```bash
+curl -X POST http://localhost:3001/subscriptions/$ID/refund \
+  -H "Authorization: Bearer $ORBIT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "amount": "100000000", "reason": "Billed twice" }'
+```
+
+- With no `amount`, it refunds everything that is left of the latest payment.
+- `"prorated": true` refunds the unused part of the cycle.
+- Refunds of one payment can never add up to more than the payment. Too much returns `422` with `refundable_units`.
+
+<Endpoint method="POST" path="/refunds/{id}/submit" />
+
+Send `signed_xdr`, or `tx_hash` if you submitted it yourself. You have 5 minutes to sign each step. On `202`, look at the body: if it has `transaction_xdr`, sign that next. If not, the transaction is not confirmed yet, so ask again.
+
+<Endpoint method="POST" path="/refunds/{id}/cancel" />
+
+<Endpoint method="GET" path="/subscriptions/{id}/refunds" />
+
+A confirmed refund sends the `payment.refunded` [webhook](/api-reference/webhooks).
+
+## Cancel
+
+Cancelling closes the customer's vault on-chain, so nobody can charge it again.
+
+<Endpoint method="POST" path="/subscriptions/{id}/cancel" />
+
+| Status | Meaning |
+|---|---|
+| `202` | The subscription is `cancelling` and is no longer charged. Sign `transaction_xdr` and submit it |
+| `200` with `vault_closed: true` | The vault was already gone. Done |
+| `200` with `vault_closed: false` | Only this subscription ended. The vault stays, because the subscriptions in `vault_kept_for` use it |
+
+<Endpoint method="POST" path="/subscriptions/{id}/cancel/submit" />
+
+When the vault is confirmed closed, the subscription becomes `cancelled` and `subscription.cancelled` is sent. If the transaction fails, you get `422` and the subscription goes back to its earlier status.
+
+<Endpoint method="POST" path="/subscriptions/{id}/cancel/abort" />
+
+Use this when the merchant closes the wallet window without signing. The subscription goes back to its earlier status.
+
+<Note>
+  **Preview.** Refunds use [`refund_subscriber`](/contracts/refund-subscriber) and cancellation uses [`merchant_cancel_vault`](/contracts/merchant-cancel-vault). Neither is on the testnet deployment yet.
+</Note>
+
+Checked against [`refunds.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/refunds.js) and [`merchant-cancellation.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/merchant-cancellation.js) and [`billing-resolution.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/billing-resolution.js) and [`balance-reminders.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/balance-reminders.js) at `3905bcc`.

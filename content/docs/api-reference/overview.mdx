@@ -47,7 +47,7 @@ Merchant routes need an API key, sent as `Authorization: Bearer orb_test_...`. C
 
 ## Endpoints
 
-These are the core endpoints documented so far. The Merchant API has many more (webhooks, relay, invoices, coupons, payment links and others), and their reference pages are being added.
+These are the endpoints most apps need. The table below them lists the pages for the rest, and [API coverage](/api-reference/coverage) shows which routes have no page yet.
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -64,6 +64,18 @@ These are the core endpoints documented so far. The Merchant API has many more (
 | `POST` | [`/api-keys`](/api-reference/api-keys#create-a-key) | API key | Create an API key |
 | `GET` | [`/api-keys`](/api-reference/api-keys#list-keys) | API key | List API keys |
 | `DELETE` | [`/api-keys/{id}`](/api-reference/api-keys#revoke-a-key) | API key | Revoke an API key |
+
+| You want to | Page |
+|---|---|
+| Receive events | [Webhooks](/api-reference/webhooks) |
+| Refund, cancel or fix a subscription | [Manage a subscription](/subscriptions/manage-subscriptions) |
+| Change a plan price | [Price changes](/subscriptions/price-changes) |
+| Give a discount | [Coupons](/api-reference/coupons) |
+| Report metered usage | [Usage](/api-reference/usage) |
+| Download PDF receipts | [Invoices](/api-reference/invoices) |
+| Pay network fees for others | [Relayer](/api-reference/relayer) |
+| Read exchange rates or call Soroban RPC | [Rates and RPC](/api-reference/rates-and-rpc) |
+| Read revenue and export transactions | [Analytics](/api-reference/analytics) |
 
 ## Try it
 

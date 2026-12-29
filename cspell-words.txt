@@ -9,6 +9,7 @@ Mintlify
 Soroban
 stablecoins
 strkeys
+stroops
 timelocked
 trustline
 trustlines

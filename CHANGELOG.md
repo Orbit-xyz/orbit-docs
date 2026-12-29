@@ -8,12 +8,14 @@ Notable changes to the documentation site, newest first, grouped by week. Add an
 
 - Contract pages for [limits and setup fees](https://orbit-docs-eta.vercel.app/contracts/vault-options), [vault controls](https://orbit-docs-eta.vercel.app/contracts/vault-controls), [signed vaults](https://orbit-docs-eta.vercel.app/contracts/signed-vaults), [swap vaults](https://orbit-docs-eta.vercel.app/contracts/swap-vaults), [basket vaults](https://orbit-docs-eta.vercel.app/contracts/basket-vaults), [loyalty staking](https://orbit-docs-eta.vercel.app/contracts/loyalty-staking), [Merkle rewards](https://orbit-docs-eta.vercel.app/contracts/merkle-rewards), [protocol admin](https://orbit-docs-eta.vercel.app/contracts/protocol-admin) and [yield strategy](https://orbit-docs-eta.vercel.app/contracts/yield).
 - 40 contract events, which the event decoder now also names.
+- API pages for [usage](https://orbit-docs-eta.vercel.app/api-reference/usage), [invoices](https://orbit-docs-eta.vercel.app/api-reference/invoices), the [relayer](https://orbit-docs-eta.vercel.app/api-reference/relayer), [rates and RPC](https://orbit-docs-eta.vercel.app/api-reference/rates-and-rpc), [price changes](https://orbit-docs-eta.vercel.app/subscriptions/price-changes) and [managing a subscription](https://orbit-docs-eta.vercel.app/subscriptions/manage-subscriptions). The OpenAPI file now covers 102 of 192 routes.
 - How dunning relates to the vault's `payment_status` (#39), and the names of the on-chain split errors (#40).
 
 ### Fixed
 
 - The arguments of `record_failed_pull` were in the wrong order, and a failed `pull_funds` was said to save the defaulted status. It does not.
 - The trust model left `batch_disburse_delegated` out of the functions a pause stops.
+- The payload of `subscription.price_change_authorized` was listed with a `plan_id` it does not have, and the OpenAPI subscription status had no `cancelling`.
 
 ## Week of 2026-12-21
 

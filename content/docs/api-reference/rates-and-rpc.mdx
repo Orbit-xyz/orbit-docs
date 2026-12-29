@@ -1,0 +1,46 @@
+---
+title: "Rates and RPC"
+description: "Public routes for exchange rates and read-only Soroban calls."
+---
+
+These routes need no API key. They are for checkout pages and wallets.
+
+## Exchange rates
+
+<Endpoint method="GET" path="/rates" />
+
+The rates Orbit uses to charge USD and EUR plans in USDC. `available: false` means there is no rate yet, so those plans cannot be charged.
+
+<Endpoint method="GET" path="/api/rates" />
+
+Prices of Stellar assets for display. Check `fresh` and `fallback_used`: a fallback price is a fixed value from the server's settings, not a market price. Do not charge with it.
+
+## Soroban calls
+
+<Endpoint method="POST" path="/rpc/proxy" />
+
+```bash
+curl -X POST http://localhost:3001/rpc/proxy \
+  -H "Content-Type: application/json" \
+  -d '{ "jsonrpc": "2.0", "id": 1, "method": "getLatestLedger" }'
+```
+
+| Method | Cached for |
+|---|---|
+| `getLatestLedger` | 10 seconds |
+| `getLedgerEntries`, up to 50 keys | 30 seconds, when something was found |
+| `simulateTransaction` | Not cached |
+
+Other methods return `400`, so the proxy cannot submit transactions. When no RPC server answers you get `503`. The limit is 60 requests per minute per IP address, shared with the route below.
+
+<Endpoint method="POST" path="/simulate/quote" />
+
+Simulates a transaction and keeps the answer for about 10 ledgers (50 seconds). Use it for estimates. Simulate again without the cache before you ask someone to sign.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SOROBAN_RPC_URLS` | `SOROBAN_RPC_URL` | RPC servers separated by commas. The next one is tried when one fails |
+| `RPC_PROXY_RATE_LIMIT_MAX` | `60` | Requests per minute per IP address |
+| `RPC_PROXY_TIMEOUT_MS` | `10000` | Time limit for one request |
+
+Checked against [`rpc-proxy.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/rpc-proxy.js) and [`routes/rates.js`](https://github.com/Orbit-xyz/Orbit/blob/3905bcc9f1079a6cd0a48180d7565178d4febc62/apps/backend/routes/rates.js) at `3905bcc`.
